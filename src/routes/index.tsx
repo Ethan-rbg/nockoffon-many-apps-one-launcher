@@ -99,7 +99,7 @@ function ChatPane({ tab, onChange }: { tab: Tab; onChange: (m: Msg[]) => void })
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const end = useRef<HTMLDivElement>(null);
-  useEffect(() => end.current?.scrollIntoView({ behavior: "smooth" }), [tab.messages, busy]);
+  useEffect(() => { end.current?.scrollIntoView({ behavior: "smooth" }); }, [tab.messages, busy]);
 
   const send = async () => {
     const text = input.trim();
