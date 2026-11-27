@@ -24,15 +24,15 @@ export function PublishPreview({ html, open, onOpenChange, hideTrigger = false }
   const shareUrl = id && typeof window !== "undefined" ? `${window.location.origin}/p/${id}` : "";
   const submit = () => {
     const parsed = publishSchema.safeParse({ title, html });
-    if (!parsed.success) { toast.error("Enter a title; this preview must be under 1 MB."); return; }
+    if (!parsed.success) { toast.error("Enter a title; this app must be under 1 MB."); return; }
     mutation.mutate({ data: parsed.data });
   };
   return <>
     {!hideTrigger && <Button type="button" size="sm" onClick={() => setOpen(true)}><Globe /> Publish</Button>}
     <Dialog open={open ?? localOpen} onOpenChange={setOpen}>
       <DialogContent className="max-w-[calc(100vw-2rem)] sm:max-w-lg whitespace-normal">
-        <DialogTitle>{id ? "Preview published" : "Publish preview"}</DialogTitle>
-        <DialogDescription>{id ? "Anyone with this link can open your published page." : "Make this generated page public. Your chat and account details stay private. This publishes the preview only, not connected sign-in or AI services."}</DialogDescription>
+        <DialogTitle>{id ? "App published" : "Publish app"}</DialogTitle>
+        <DialogDescription>{id ? "Anyone with this link can open and use your published app." : "Host this generated browser app on a public page. Your chat and account details stay private. Generated sign-in, AI services and shared databases are not connected."}</DialogDescription>
         {id ? <>
           <input aria-label="Published preview link" readOnly value={shareUrl} className="w-full min-w-0 rounded-md border bg-muted p-3 text-sm" />
           <div className="flex flex-wrap gap-2">
