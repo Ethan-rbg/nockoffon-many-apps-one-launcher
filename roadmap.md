@@ -9,3 +9,4 @@
 - [x] Show code previews running by default
 - [x] Faster replies
 - [x] Full-screen preview
+- [x] Add Lovable AI and Bubble AI tabs

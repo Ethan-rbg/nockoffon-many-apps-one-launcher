@@ -73,6 +73,8 @@
   --color-ai-alexa: oklch(0.72 0.13 220);
   --color-ai-base1: oklch(0.72 0.17 55);
   --color-ai-copilot: oklch(0.6 0.15 230);
+  --color-ai-lovable: oklch(0.65 0.22 10);
+  --color-ai-bubble: oklch(0.55 0.2 275);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-primary: var(--sidebar-primary);

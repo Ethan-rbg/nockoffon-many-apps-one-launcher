@@ -30,6 +30,8 @@ const AIS = [
   { id: "alexa", name: "Alexa", dot: "bg-ai-alexa", hello: "Hi there, Alexa here. What would you like?" },
   { id: "base1", name: "Base1", dot: "bg-ai-base1", hello: "I'm Base1. Tell me the app you want to build." },
   { id: "copilot", name: "Copilot", dot: "bg-ai-copilot", hello: "Hi, I'm Copilot, your AI companion from Microsoft. How can I help?" },
+  { id: "lovable", name: "Lovable AI", dot: "bg-ai-lovable", hello: "Hey! I'm Lovable. Describe the app or website you want and I'll build it." },
+  { id: "bubble", name: "Bubble AI", dot: "bg-ai-bubble", hello: "Hi, I'm Bubble AI. Let's design your no-code app together." },
 ] as const;
 type AiId = (typeof AIS)[number]["id"];
 type Source = { title: string; url: string };
