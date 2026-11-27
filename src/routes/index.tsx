@@ -192,15 +192,16 @@ function Index() {
     setTabs((t) => t.map((x) => (x.key === key ? { ...x, messages } : x)));
 
   return (
-    <div className="flex h-screen flex-col bg-background font-sans text-foreground">
+    <div className="flex h-screen w-full flex-col overflow-hidden bg-background font-sans text-foreground">
       <div className="flex items-end gap-1 bg-chrome px-2 pt-2">
-        <span className="mb-2 mr-3 px-2 font-display text-lg font-bold tracking-tight">AI<span className="text-primary">mix</span></span>
+        <span className="mb-2 mr-3 shrink-0 px-2 font-display text-lg font-bold tracking-tight">AI<span className="text-primary">mix</span></span>
+        <div className="flex min-w-0 items-end gap-1 overflow-x-auto [scrollbar-width:none]">
         {tabs.map((t) => {
           const ai = findAi(t.ai);
           const on = t.key === active;
           return (
-            <div key={t.key} onClick={() => setActive(t.key)}
-              className={`group flex w-44 cursor-pointer items-center gap-2 rounded-t-lg px-3 py-2 text-sm ${on ? "bg-background" : "text-muted-foreground hover:bg-background/50"}`}>
+            <div key={t.key} title={ai.name} ref={on ? (el) => { el?.scrollIntoView({ block: "nearest", inline: "nearest" }); } : undefined} onClick={() => setActive(t.key)}
+              className={`group flex w-44 min-w-16 shrink cursor-pointer items-center gap-2 rounded-t-lg px-3 py-2 text-sm ${on ? "bg-background" : "text-muted-foreground hover:bg-background/50"}`}>
               <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${ai.dot}`} />
               <span className="flex-1 truncate">{ai.name}</span>
               <button aria-label={`Close ${ai.name}`} onClick={(e) => { e.stopPropagation(); close(t.key); }}
@@ -208,7 +209,8 @@ function Index() {
             </div>
           );
         })}
-        <div className="relative mb-1">
+        </div>
+        <div className="relative mb-1 shrink-0">
           <button aria-label="New tab" onClick={() => setPicker((p) => !p)} className="rounded-full p-1.5 hover:bg-background/60"><Plus size={16} /></button>
           {picker && (
             <div className="absolute left-0 top-9 z-10 w-48 rounded-lg border bg-popover p-1 shadow-lg">
@@ -220,7 +222,7 @@ function Index() {
             </div>
           )}
         </div>
-        <div className="ml-auto mb-1 flex items-center pr-1">
+        <div className="ml-auto mb-1 flex shrink-0 items-center pl-2 pr-1">
           <AuthSlot />
         </div>
       </div>
