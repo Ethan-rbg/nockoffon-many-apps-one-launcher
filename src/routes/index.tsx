@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState, useRef, useEffect } from "react";
+const findAi = (id: string) => AIS.find((a) => a.id === id) ?? AIS[0];
 import { useServerFn } from "@tanstack/react-start";
 import { Plus, X, Send } from "lucide-react";
 import { sendChat } from "@/lib/chat.functions";
@@ -28,26 +29,23 @@ type AiId = (typeof AIS)[number]["id"];
 type Msg = { role: "user" | "assistant"; content: string };
 type Tab = { key: number; ai: AiId; messages: Msg[] };
 
-let nextKey = 1;
-
 function Index() {
   const [tabs, setTabs] = useState<Tab[]>([{ key: 0, ai: "chatgpt", messages: [] }]);
   const [active, setActive] = useState(0);
   const [picker, setPicker] = useState(false);
+  const nextKey = useRef(1);
   const tab = tabs.find((t) => t.key === active);
 
   const open = (ai: AiId) => {
-    const key = nextKey++;
+    const key = nextKey.current++;
     setTabs((t) => [...t, { key, ai, messages: [] }]);
     setActive(key);
     setPicker(false);
   };
   const close = (key: number) => {
-    setTabs((t) => {
-      const rest = t.filter((x) => x.key !== key);
-      if (key === active) setActive(rest[rest.length - 1]?.key ?? -1);
-      return rest;
-    });
+    const rest = tabs.filter((x) => x.key !== key);
+    setTabs(rest);
+    if (key === active) setActive(rest[rest.length - 1]?.key ?? -1);
   };
   const update = (key: number, messages: Msg[]) =>
     setTabs((t) => t.map((x) => (x.key === key ? { ...x, messages } : x)));
@@ -57,7 +55,7 @@ function Index() {
       <div className="flex items-end gap-1 bg-chrome px-2 pt-2">
         <span className="mb-2 mr-3 px-2 font-display text-lg font-bold tracking-tight">AI<span className="text-primary">mix</span></span>
         {tabs.map((t) => {
-          const ai = AIS.find((a) => a.id === t.ai)!;
+          const ai = findAi(t.ai);
           const on = t.key === active;
           return (
             <div key={t.key} onClick={() => setActive(t.key)}
@@ -95,7 +93,7 @@ function Index() {
 }
 
 function ChatPane({ tab, onChange }: { tab: Tab; onChange: (m: Msg[]) => void }) {
-  const ai = AIS.find((a) => a.id === tab.ai)!;
+  const ai = findAi(tab.ai);
   const chat = useServerFn(sendChat);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);

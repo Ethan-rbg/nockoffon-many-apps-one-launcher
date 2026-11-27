@@ -12,7 +12,7 @@ const PERSONAS: Record<string, string> = {
 };
 
 export const sendChat = createServerFn({ method: "POST" })
-  .inputValidator((d: Input) => {
+  .validator((d: Input) => {
     if (!PERSONAS[d.ai]) throw new Error("Unsupported AI");
     if (!Array.isArray(d.messages) || d.messages.length > 50) throw new Error("Bad messages");
     return { ai: d.ai, messages: d.messages.map((m) => ({ role: m.role === "assistant" ? "assistant" as const : "user" as const, content: String(m.content).slice(0, 8000) })) };
