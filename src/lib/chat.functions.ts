@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { generateChatCompletion, GatewayError } from "@lovable.dev/ai-gateway";
+import { generateChatCompletion, generateResponse, GatewayError } from "@lovable.dev/ai-gateway";
 
 type Msg = { role: "user" | "assistant"; content: string };
 type Input = { ai: string; messages: Msg[] };
@@ -18,12 +18,27 @@ export const sendChat = createServerFn({ method: "POST" })
     return { ai: d.ai, messages: d.messages.map((m) => ({ role: m.role === "assistant" ? "assistant" as const : "user" as const, content: String(m.content).slice(0, 8000) })) };
   })
   .handler(async ({ data }) => {
-    const messages = [{ role: "system" as const, content: PERSONAS[data.ai]! }, ...data.messages];
+    const system = PERSONAS[data.ai]! + ` You can search the internet for current information; today is ${new Date().toDateString()}. Mention sources when you use them.`;
     try {
-      const res = data.ai === "gemini"
-        ? await generateChatCompletion({ model: "google/gemini-3.8-flash", messages })
-        : await generateChatCompletion({ model: "openai/gpt-6-astra", messages });
-      return { reply: res.choices[0]?.message?.content ?? "", error: null as string | null };
+      if (data.ai === "gemini") {
+        const res = await generateChatCompletion({
+          model: "google/gemini-3.8-flash",
+          messages: [{ role: "system", content: system }, ...data.messages],
+          tools: [{ type: "google_search" }],
+        });
+        return { reply: res.choices[0]?.message?.content ?? "", error: null as string | null };
+      }
+      const res = await generateResponse({
+        model: "openai/gpt-6-astra",
+        instructions: system,
+        input: data.messages,
+        tools: [{ type: "web_search" }],
+      });
+      const reply = res.output
+        .flatMap((o) => (o.type === "message" ? o.content : []))
+        .map((c) => (c.type === "output_text" ? c.text : ""))
+        .join("");
+      return { reply, error: null as string | null };
     } catch (e) {
       if (e instanceof GatewayError) {
         if (e.httpStatus === 429) return { reply: "", error: "Too many requests — try again in a moment." };
