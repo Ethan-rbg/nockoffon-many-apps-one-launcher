@@ -271,8 +271,8 @@ function ChatPane({ tab, onChange }: { tab: Tab; onChange: (m: Msg[]) => void })
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {generatedPreview && <div className={`flex shrink-0 items-center justify-end border-b px-4 py-2 ${["bubble", "base1", "lovable"].includes(tab.ai) ? "" : "hidden"}`}>
-        <PublishPreview key={generatedPreview} html={generatedPreview} open={publishOpen} onOpenChange={setPublishOpen} hideTrigger={!["bubble", "base1", "lovable"].includes(tab.ai)} />
+      {generatedPreview && <div className={`flex shrink-0 items-center justify-end border-b px-4 py-2 ${["chatgpt", "bubble", "base1", "lovable"].includes(tab.ai) ? "" : "hidden"}`}>
+        <PublishPreview key={generatedPreview} html={generatedPreview} open={publishOpen} onOpenChange={setPublishOpen} hideTrigger={!["chatgpt", "bubble", "base1", "lovable"].includes(tab.ai)} />
       </div>}
       <div className="flex-1 overflow-y-auto">
         <div className="mx-auto flex max-w-3xl flex-col gap-4 px-4 py-8">
