@@ -31,6 +31,9 @@ use the editor.
 
 ## Project rules
 
+- Publish only generated HTML through an authenticated server function; share pages render it in an opaque-origin sandbox iframe so generated scripts cannot access app sessions.
+- Keep preview assembly in a browser-safe helper shared by chat rendering and publishing so both use the same generated page.
+
 - Auth session state comes from the single shared store in `src/lib/auth-session.ts`
   (`useAuthState`, `signOut`). Components must not register their own
   `onAuthStateChange` listener: one subscription keeps every reader in sync and

@@ -8,6 +8,8 @@ import { GoogleSignInButton } from "@/components/google-sign-in-button";
 import { AccountMenu } from "@/components/account-menu";
 import { useAuthState } from "@/lib/auth-session";
 import { supabase } from "@/integrations/supabase/client";
+import { buildPreview, PREVIEWABLE, latestPreview, isPublishRequest, type Block } from "@/lib/preview";
+import { PublishPreview } from "@/components/publish-preview";
 import type { Json } from "@/integrations/supabase/types";
 
 export const Route = createFileRoute("/")({
@@ -40,24 +42,6 @@ type Attach = { name: string; kind: "image" | "text"; data: string };
 const readAs = (f: File, how: "url" | "text") => new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = rej; how === "url" ? r.readAsDataURL(f) : r.readAsText(f); });
 const host = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return u; } };
 
-type Block = { lang: string; code: string };
-const PREVIEWABLE = /^(html?|svg|xml|css|js|javascript|jsx|tsx|react)$/i;
-/** Builds one runnable page from every web code block in an answer. */
-function buildPreview(blocks: Block[]): string | null {
-  const of = (re: RegExp) => blocks.filter((b) => re.test(b.lang)).map((b) => b.code);
-  const html = of(/^(html?|xml)$/i).join("\n") || blocks.filter((b) => !b.lang && /^\s*<(!doctype|html|div|body)/i.test(b.code)).map((b) => b.code).join("\n");
-  const svg = of(/^svg$/i).join("\n");
-  const css = of(/^css$/i).join("\n");
-  const js = of(/^(js|javascript)$/i).join("\n");
-  const jsx = of(/^(jsx|tsx|react)$/i).join("\n");
-  if (!html && !svg && !css && !js && !jsx) return null;
-  const style = css ? `<style>${css}</style>` : "";
-  const script = js ? `<script>${js}<\/script>` : "";
-  const react = jsx ? `<div id="root"></div><script src="https://unpkg.com/react@18/umd/react.development.js"><\/script><script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"><\/script><script src="https://unpkg.com/@babel/standalone@7/babel.min.js"><\/script><script type="text/plain" id="src">const {useState,useEffect,useRef,useMemo}=React;${jsx.replace(/^import .*$/gm, "").replace(/export default /g, "").replace(/<\/script/gi, "<\\/script")}
-const __C=typeof App!=="undefined"?App:${(jsx.match(/(?:function|const|class)\s+([A-Z]\w*)/g) ?? []).map((m) => m.split(/\s+/)[1]).pop() ?? "null"};if(__C)ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(__C));<\/script><script>try{eval(Babel.transform(document.getElementById("src").textContent,{presets:["react"]}).code)}catch(e){document.body.insertAdjacentHTML("beforeend","<pre style=color:red>"+e+"</pre>")}<\/script>` : "";
-  if (/<html|<body/i.test(html)) return html.replace(/<\/head>/i, `${style}</head>`).replace(/<\/body>/i, `${script}${react}</body>`) + (/<\/body>/i.test(html) ? "" : script + react);
-  return `<!doctype html><html><head><meta charset="utf-8">${style}</head><body${svg && !html ? ' style="margin:0;display:grid;place-items:center;min-height:100vh"' : ""}>${html}${svg}${script}${react}</body></html>`;
-}
 
 function CodeBlock({ lang, code, preview }: { lang: string; code: string; preview: string | null }) {
   const [copied, setCopied] = useState(false);
@@ -67,9 +51,9 @@ function CodeBlock({ lang, code, preview }: { lang: string; code: string; previe
   const doc = preview ?? "";
   return (
     <div className="my-2 overflow-hidden rounded-lg border bg-code text-code-foreground">
-      <div className="flex items-center justify-between border-b border-border/20 px-3 py-1.5 text-xs opacity-80">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/20 px-3 py-1.5 text-xs opacity-80">
         <span className="font-mono">{lang || "code"}</span>
-        <span className="flex items-center gap-3">
+        <span className="flex flex-wrap items-center gap-2">
         {web && (
           <span className="flex rounded-md bg-background/10 p-0.5">
             {(["Preview", "Code"] as const).map((l) => (
@@ -78,6 +62,7 @@ function CodeBlock({ lang, code, preview }: { lang: string; code: string; previe
             ))}
           </span>
         )}
+        {web && <PublishPreview html={doc} />}
         {web && show && <button type="button" onClick={() => setFull(true)} className="flex items-center gap-1 hover:opacity-100"><Maximize2 size={12} /> Full screen</button>}
         <button type="button" onClick={() => { navigator.clipboard.writeText(code); setCopied(true); setTimeout(() => setCopied(false), 1500); }} className="flex items-center gap-1 hover:opacity-100">
           {copied ? <><Check size={12} /> Copied</> : <><Copy size={12} /> Copy</>}
@@ -245,6 +230,8 @@ function ChatPane({ tab, onChange }: { tab: Tab; onChange: (m: Msg[]) => void })
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [files, setFiles] = useState<Attach[]>([]);
+  const [publishOpen, setPublishOpen] = useState(false);
+  const generatedPreview = latestPreview(tab.messages);
   const fileInput = useRef<HTMLInputElement>(null);
   const addFiles = async (list: FileList | null) => {
     if (!list) return;
@@ -266,6 +253,9 @@ function ChatPane({ tab, onChange }: { tab: Tab; onChange: (m: Msg[]) => void })
   const send = async () => {
     const text = input.trim();
     if ((!text && !files.length) || busy) return;
+    if (!files.length && isPublishRequest(text) && generatedPreview) {
+      setPublishOpen(true); setInput(""); setErr(null); return;
+    }
     const images = files.filter((f) => f.kind === "image").map((f) => f.data);
     const docs = files.filter((f) => f.kind === "text").map((f) => `\n\n--- File: ${f.name} ---\n${f.data.slice(0, 50000)}`).join("");
     const msgs: Msg[] = [...tab.messages, { role: "user", content: text, images, files: files.map((f) => f.name)}];
@@ -281,6 +271,7 @@ function ChatPane({ tab, onChange }: { tab: Tab; onChange: (m: Msg[]) => void })
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
+      {generatedPreview && <PublishPreview html={generatedPreview} open={publishOpen} onOpenChange={setPublishOpen} hideTrigger />}
       <div className="flex-1 overflow-y-auto">
         <div className="mx-auto flex max-w-3xl flex-col gap-4 px-4 py-8">
           <div className="flex items-center gap-3">

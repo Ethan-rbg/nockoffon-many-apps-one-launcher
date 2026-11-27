@@ -10,3 +10,4 @@
 - [x] Faster replies
 - [x] Full-screen preview
 - [x] Add Lovable AI and Bubble AI tabs
+- [x] Publish generated previews with shareable links and verify signed-in publishing and public viewing
