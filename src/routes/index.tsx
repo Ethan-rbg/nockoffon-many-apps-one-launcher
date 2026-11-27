@@ -7,6 +7,8 @@ import { sendChat } from "@/lib/chat.functions";
 import { GoogleSignInButton } from "@/components/google-sign-in-button";
 import { AccountMenu } from "@/components/account-menu";
 import { useAuthState } from "@/lib/auth-session";
+import { supabase } from "@/integrations/supabase/client";
+import type { Json } from "@/integrations/supabase/types";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -93,6 +95,36 @@ function Index() {
   const [picker, setPicker] = useState(false);
   const nextKey = useRef(1);
   const tab = tabs.find((t) => t.key === active);
+  const { user } = useAuthState();
+  const loadedFor = useRef<string | null>(null);
+
+  // Restore saved tabs when someone signs in.
+  useEffect(() => {
+    if (!user) { loadedFor.current = null; return; }
+    let cancelled = false;
+    void supabase.from("chat_state").select("tabs, active").eq("user_id", user.id).maybeSingle().then(({ data, error }) => {
+      if (cancelled) return;
+      if (error) console.error("Couldn't load saved chats", error);
+      const saved = (data?.tabs ?? []) as unknown as Tab[];
+      if (Array.isArray(saved) && saved.length) {
+        setTabs(saved);
+        setActive(saved.some((t) => t.key === data!.active) ? data!.active : saved[0]!.key);
+        nextKey.current = Math.max(...saved.map((t) => t.key)) + 1;
+      }
+      loadedFor.current = user.id;
+    });
+    return () => { cancelled = true; };
+  }, [user]);
+
+  // Save tabs (debounced) while signed in.
+  useEffect(() => {
+    if (!user || loadedFor.current !== user.id) return;
+    const id = setTimeout(() => {
+      void supabase.from("chat_state").upsert({ user_id: user.id, tabs: tabs as unknown as Json, active, updated_at: new Date().toISOString() })
+        .then(({ error }) => { if (error) console.error("Couldn't save chats", error); });
+    }, 800);
+    return () => clearTimeout(id);
+  }, [tabs, active, user]);
 
   const open = (ai: AiId) => {
     const key = nextKey.current++;
