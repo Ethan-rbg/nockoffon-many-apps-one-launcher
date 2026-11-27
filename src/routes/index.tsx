@@ -1,8 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState, useRef, useEffect } from "react";
+import React, { useState, useRef, useEffect } from "react";
 const findAi = (id: string) => AIS.find((a) => a.id === id) ?? AIS[0];
 import { useServerFn } from "@tanstack/react-start";
-import { Plus, X, Send } from "lucide-react";
+import { Plus, X, Send, Paperclip, FileText, Copy, Check } from "lucide-react";
 import { sendChat } from "@/lib/chat.functions";
 
 export const Route = createFileRoute("/")({
@@ -26,7 +26,54 @@ const AIS = [
   { id: "base1", name: "Base1", dot: "bg-ai-base1", hello: "I'm Base1. Tell me the app you want to build." },
 ] as const;
 type AiId = (typeof AIS)[number]["id"];
-type Msg = { role: "user" | "assistant"; content: string };
+type Source = { title: string; url: string };
+type Msg = { role: "user" | "assistant"; content: string; sources?: Source[]; images?: string[]; files?: string[] };
+type Attach = { name: string; kind: "image" | "text"; data: string };
+const readAs = (f: File, how: "url" | "text") => new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = rej; how === "url" ? r.readAsDataURL(f) : r.readAsText(f); });
+const host = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return u; } };
+
+function CodeBlock({ lang, code }: { lang: string; code: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="my-2 overflow-hidden rounded-lg border bg-code text-code-foreground">
+      <div className="flex items-center justify-between border-b border-border/20 px-3 py-1.5 text-xs opacity-80">
+        <span className="font-mono">{lang || "code"}</span>
+        <button type="button" onClick={() => { navigator.clipboard.writeText(code); setCopied(true); setTimeout(() => setCopied(false), 1500); }} className="flex items-center gap-1 hover:opacity-100">
+          {copied ? <><Check size={12} /> Copied</> : <><Copy size={12} /> Copy</>}
+        </button>
+      </div>
+      <pre className="overflow-x-auto p-3 text-sm leading-relaxed"><code className="font-mono">{code}</code></pre>
+    </div>
+  );
+}
+
+function RichText({ text }: { text: string }) {
+  const parts = text.split(/```([\w+-]*)\n?([\s\S]*?)(?:```|$)/g);
+  const out: React.ReactNode[] = [];
+  for (let i = 0; i < parts.length; i += 3) {
+    if (parts[i]) out.push(<Inline key={`t${i}`} text={parts[i]!} />);
+    if (i + 2 < parts.length) out.push(<CodeBlock key={`c${i}`} lang={parts[i + 1] ?? ""} code={(parts[i + 2] ?? "").replace(/\n$/, "")} />);
+  }
+  return <>{out}</>;
+}
+
+function InlineCode({ text }: { text: string }) {
+  return <>{text.split(/`([^`\n]+)`/g).map((p, i) => i % 2 ? <code key={i} className="rounded bg-background/70 px-1 py-0.5 font-mono text-[0.9em]">{p}</code> : p)}</>;
+}
+
+function Inline({ text }: { text: string }) {
+  const re = /\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)|(https?:\/\/[^\s)]+)/g;
+  const out: React.ReactNode[] = [];
+  let last = 0, i = 0;
+  for (const m of text.matchAll(re)) {
+    out.push(text.slice(last, m.index));
+    const url = m[2] ?? m[3]!;
+    out.push(<a key={i++} href={url} target="_blank" rel="noopener noreferrer" className="font-medium text-primary underline underline-offset-2">{m[1] ?? host(url)}</a>);
+    last = m.index! + m[0].length;
+  }
+  out.push(text.slice(last));
+  return <>{out.map((n, k) => typeof n === "string" ? <InlineCode key={`s${k}`} text={n} /> : n)}</>;
+}
 type Tab = { key: number; ai: AiId; messages: Msg[] };
 
 function Index() {
@@ -98,17 +145,37 @@ function ChatPane({ tab, onChange }: { tab: Tab; onChange: (m: Msg[]) => void })
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [files, setFiles] = useState<Attach[]>([]);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const addFiles = async (list: FileList | null) => {
+    if (!list) return;
+    setErr(null);
+    const next: Attach[] = [];
+    for (const f of Array.from(list)) {
+      if (f.type.startsWith("image/")) {
+        if (f.size > 4_000_000) { setErr(`${f.name} is too big (max 4 MB).`); continue; }
+        next.push({ name: f.name, kind: "image", data: await readAs(f, "url") });
+      } else if (f.size <= 500_000 && (f.type.startsWith("text/") || /\.(txt|md|csv|json|html?|css|js|ts|tsx|py|xml|ya?ml|log)$/i.test(f.name))) {
+        next.push({ name: f.name, kind: "text", data: await readAs(f, "text") });
+      } else setErr(`${f.name} isn't supported. Attach images or text files.`);
+    }
+    setFiles((cur) => [...cur, ...next].slice(0, 6));
+  };
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => { end.current?.scrollIntoView({ behavior: "smooth" }); }, [tab.messages, busy]);
 
   const send = async () => {
     const text = input.trim();
-    if (!text || busy) return;
-    const msgs: Msg[] = [...tab.messages, { role: "user", content: text }];
-    onChange(msgs); setInput(""); setBusy(true); setErr(null);
+    if ((!text && !files.length) || busy) return;
+    const images = files.filter((f) => f.kind === "image").map((f) => f.data);
+    const docs = files.filter((f) => f.kind === "text").map((f) => `\n\n--- File: ${f.name} ---\n${f.data.slice(0, 50000)}`).join("");
+    const msgs: Msg[] = [...tab.messages, { role: "user", content: text, images, files: files.map((f) => f.name)}];
+    const wire = msgs.map((m, i) => ({ role: m.role, content: m.content + (i === msgs.length - 1 ? docs : (m as Msg & { docs?: string }).docs ?? ""), images: m.images ?? [] }));
+    (msgs[msgs.length - 1] as Msg & { docs?: string }).docs = docs;
+    onChange(msgs); setInput(""); setFiles([]); setBusy(true); setErr(null);
     try {
-      const r = await chat({ data: { ai: tab.ai, messages: msgs } });
-      if (r.error) setErr(r.error); else onChange([...msgs, { role: "assistant", content: r.reply }]);
+      const r = await chat({ data: { ai: tab.ai, messages: wire } });
+      if (r.error) setErr(r.error); else onChange([...msgs, { role: "assistant", content: r.reply, sources: r.sources }]);
     } catch { setErr("Couldn't reach the AI. Try again."); }
     setBusy(false);
   };
@@ -122,17 +189,51 @@ function ChatPane({ tab, onChange }: { tab: Tab; onChange: (m: Msg[]) => void })
             <div><div className="font-display text-xl font-semibold">{ai.name}</div><div className="text-sm text-muted-foreground">{ai.hello}</div></div>
           </div>
           {tab.messages.map((m, i) => (
-            <div key={i} className={`max-w-[85%] whitespace-pre-wrap rounded-2xl px-4 py-2.5 ${m.role === "user" ? "self-end bg-primary text-primary-foreground" : "self-start bg-muted"}`}>{m.content}</div>
+            <div key={i} className={`max-w-[85%] min-w-0 whitespace-pre-wrap rounded-2xl px-4 py-2.5 ${m.role === "user" ? "self-end bg-primary text-primary-foreground" : "self-start bg-muted"}`}>
+              {m.images?.map((src, j) => <img key={j} src={src} alt="Attached" className="mb-2 max-h-48 rounded-lg" />)}
+              {m.files?.length ? (
+                <div className="mb-1 flex flex-wrap gap-1 text-xs opacity-80">{m.files.map((n) => <span key={n} className="flex items-center gap-1"><Paperclip size={12} />{n}</span>)}</div>
+              ) : null}
+              {m.role === "assistant" ? <RichText text={m.content} /> : m.content}
+              {m.sources && m.sources.length > 0 && (
+                <div className="mt-3 border-t border-border pt-2">
+                  <div className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Sources</div>
+                  <ol className="flex flex-col gap-1 text-sm">
+                    {m.sources.map((s, j) => (
+                      <li key={s.url} className="flex gap-2">
+                        <span className="text-muted-foreground">{j + 1}.</span>
+                        <a href={s.url} target="_blank" rel="noopener noreferrer" className="truncate text-primary underline underline-offset-2" title={s.url}>
+                          {s.title || host(s.url)} {!host(s.url).includes("vertexaisearch") && <span className="text-muted-foreground no-underline">· {host(s.url)}</span>}
+                        </a>
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              )}
+            </div>
           ))}
           {busy && <div className="self-start rounded-2xl bg-muted px-4 py-2.5 text-muted-foreground">{ai.name} is thinking…</div>}
           {err && <div className="self-start text-sm text-destructive">{err}</div>}
           <div ref={end} />
         </div>
       </div>
+      {files.length > 0 && (
+        <div className="mx-auto mb-2 flex w-full max-w-3xl flex-wrap gap-2 px-4">
+          {files.map((f, i) => (
+            <div key={i} className="flex items-center gap-2 rounded-lg border bg-card px-2 py-1 text-sm">
+              {f.kind === "image" ? <img src={f.data} alt="" className="h-8 w-8 rounded object-cover" /> : <FileText size={16} />}
+              <span className="max-w-40 truncate">{f.name}</span>
+              <button type="button" aria-label={`Remove ${f.name}`} onClick={() => setFiles((c) => c.filter((_, j) => j !== i))}><X size={14} /></button>
+            </div>
+          ))}
+        </div>
+      )}
       <form onSubmit={(e) => { e.preventDefault(); send(); }} className="mx-auto mb-6 flex w-full max-w-3xl gap-2 px-4">
+        <input ref={fileInput} type="file" multiple accept="image/*,.txt,.md,.csv,.json,.html,.css,.js,.ts,.tsx,.py,.xml,.yaml,.yml,.log" className="hidden" onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
+        <button type="button" aria-label="Attach file" onClick={() => fileInput.current?.click()} className="rounded-full border bg-card p-3 hover:bg-accent"><Paperclip size={18} /></button>
         <input value={input} onChange={(e) => setInput(e.target.value)} placeholder={`Message ${ai.name}…`}
           className="flex-1 rounded-full border bg-card px-5 py-3 outline-none focus:ring-2 focus:ring-ring" />
-        <button disabled={busy || !input.trim()} aria-label="Send" className="rounded-full bg-primary p-3 text-primary-foreground disabled:opacity-40"><Send size={18} /></button>
+        <button disabled={busy || (!input.trim() && !files.length)} aria-label="Send" className="rounded-full bg-primary p-3 text-primary-foreground disabled:opacity-40"><Send size={18} /></button>
       </form>
     </div>
   );

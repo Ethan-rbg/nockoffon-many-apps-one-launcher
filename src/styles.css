@@ -65,6 +65,9 @@
   --font-sans: "DM Sans", system-ui, sans-serif;
   --font-display: "Space Grotesk", system-ui, sans-serif;
   --color-chrome: var(--chrome);
+  --color-code: var(--code);
+  --color-code-foreground: var(--code-foreground);
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
   --color-ai-chatgpt: oklch(0.65 0.13 165);
   --color-ai-gemini: oklch(0.62 0.18 260);
   --color-ai-alexa: oklch(0.72 0.13 220);
@@ -90,6 +93,8 @@
   --primary: oklch(0.55 0.2 25);
   --primary-foreground: oklch(0.99 0 0);
   --chrome: oklch(0.92 0.01 60);
+  --code: oklch(0.22 0.02 265);
+  --code-foreground: oklch(0.94 0.01 90);
   --secondary: oklch(0.968 0.007 247.896);
   --secondary-foreground: oklch(0.208 0.042 265.755);
   --muted: oklch(0.968 0.007 247.896);
@@ -119,6 +124,8 @@
 .dark {
   color-scheme: dark;
   --chrome: oklch(0.2 0.02 265);
+  --code: oklch(0.16 0.02 265);
+  --code-foreground: oklch(0.94 0.01 90);
   --background: oklch(0.129 0.042 264.695);
   --foreground: oklch(0.984 0.003 247.858);
   --card: oklch(0.208 0.042 265.755);

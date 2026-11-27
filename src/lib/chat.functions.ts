@@ -1,7 +1,18 @@
 import { createServerFn } from "@tanstack/react-start";
 import { generateChatCompletion, generateResponse, GatewayError } from "@lovable.dev/ai-gateway";
 
-type Msg = { role: "user" | "assistant"; content: string };
+type Msg = { role: "user" | "assistant"; content: string; images?: string[] };
+type Source = { title: string; url: string };
+const clean = (u: string) => { try { const x = new URL(u); x.searchParams.delete("utm_source"); return x.toString(); } catch { return u; } };
+function linksIn(text: string): Source[] {
+  const out: Source[] = [];
+  for (const m of text.matchAll(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g)) out.push({ title: m[1]!, url: m[2]! });
+  return out;
+}
+function dedupe(list: Source[]): Source[] {
+  const seen = new Set<string>();
+  return list.map((s) => ({ ...s, url: clean(s.url) })).filter((s) => s.url.startsWith("http") && !seen.has(s.url) && seen.add(s.url)).slice(0, 8);
+}
 type Input = { ai: string; messages: Msg[] };
 
 const PERSONAS: Record<string, string> = {
@@ -15,36 +26,58 @@ export const sendChat = createServerFn({ method: "POST" })
   .validator((d: Input) => {
     if (!PERSONAS[d.ai]) throw new Error("Unsupported AI");
     if (!Array.isArray(d.messages) || d.messages.length > 50) throw new Error("Bad messages");
-    return { ai: d.ai, messages: d.messages.map((m) => ({ role: m.role === "assistant" ? "assistant" as const : "user" as const, content: String(m.content).slice(0, 8000) })) };
+    return {
+      ai: d.ai,
+      messages: d.messages.map((m) => ({
+        role: m.role === "assistant" ? ("assistant" as const) : ("user" as const),
+        content: String(m.content).slice(0, 60000),
+        images: (m.images ?? []).filter((u) => typeof u === "string" && /^data:image\/(png|jpe?g|webp|gif);base64,/.test(u) && u.length < 6_000_000).slice(0, 4),
+      })),
+    };
   })
   .handler(async ({ data }) => {
-    const system = PERSONAS[data.ai]! + ` You can search the internet for current information; today is ${new Date().toDateString()}. Mention sources when you use them.`;
+    const system = PERSONAS[data.ai]! + ` You can search the internet for current information; today is ${new Date().toDateString()}. When writing code, put it in fenced markdown code blocks with a language tag. When you use web info, cite sources inline as markdown links [site](url).`;
     try {
       if (data.ai === "gemini") {
         const res = await generateChatCompletion({
           model: "google/gemini-3.8-flash",
-          messages: [{ role: "system", content: system }, ...data.messages],
+          messages: [
+            { role: "system", content: system },
+            ...data.messages.map((m) =>
+              m.role === "user" && m.images.length
+                ? { role: "user" as const, content: [{ type: "text" as const, text: m.content || "See attached." }, ...m.images.map((url) => ({ type: "image_url" as const, image_url: { url } }))] }
+                : { role: m.role, content: m.content },
+            ),
+          ],
           tools: [{ type: "google_search" }],
         });
-        return { reply: res.choices[0]?.message?.content ?? "", error: null as string | null };
+        const msg = res.choices[0]?.message;
+        const reply = msg?.content ?? "";
+        const sources: Source[] = (msg?.annotations ?? []).map((a) => ({ title: a.url_citation.title, url: a.url_citation.url }));
+        return { reply, sources: dedupe([...sources, ...linksIn(reply)]), error: null as string | null };
       }
       const res = await generateResponse({
         model: "openai/gpt-6-astra",
         instructions: system,
-        input: data.messages,
+        input: data.messages.map((m) =>
+          m.role === "user"
+            ? { role: "user" as const, content: [{ type: "input_text" as const, text: m.content || "See attached." }, ...m.images.map((image_url) => ({ type: "input_image" as const, image_url, detail: "auto" as const }))] }
+            : { role: "assistant" as const, content: m.content },
+        ),
         tools: [{ type: "web_search" }],
       });
-      const reply = res.output
-        .flatMap((o) => (o.type === "message" ? o.content : []))
-        .map((c) => (c.type === "output_text" ? c.text : ""))
-        .join("");
-      return { reply, error: null as string | null };
+      const parts = res.output.flatMap((o) => (o.type === "message" ? o.content : []));
+      const reply = parts.map((c) => (c.type === "output_text" ? c.text : "")).join("");
+      const sources: Source[] = parts.flatMap((c) =>
+        c.type === "output_text" ? (c.annotations ?? []).flatMap((a) => (a.type === "url_citation" ? [{ title: a.title, url: a.url }] : [])) : [],
+      );
+      return { reply, sources: dedupe([...sources, ...linksIn(reply)]), error: null as string | null };
     } catch (e) {
       if (e instanceof GatewayError) {
-        if (e.httpStatus === 429) return { reply: "", error: "Too many requests — try again in a moment." };
-        if (e.httpStatus === 402) return { reply: "", error: "AI credits ran out." };
+        if (e.httpStatus === 429) return { reply: "", sources: [] as Source[], error: "Too many requests — try again in a moment." };
+        if (e.httpStatus === 402) return { reply: "", sources: [] as Source[], error: "AI credits ran out." };
       }
       console.error(e);
-      return { reply: "", error: "Something went wrong. Please try again." };
+      return { reply: "", sources: [] as Source[], error: "Something went wrong. Please try again." };
     }
   });
