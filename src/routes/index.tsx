@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import React, { useState, useRef, useEffect } from "react";
 const findAi = (id: string) => AIS.find((a) => a.id === id) ?? AIS[0];
 import { useServerFn } from "@tanstack/react-start";
-import { Plus, X, Send, Paperclip, FileText, Copy, Check } from "lucide-react";
+import { Plus, X, Send, Paperclip, FileText, Copy, Check, Maximize2, Minimize2 } from "lucide-react";
 import { sendChat } from "@/lib/chat.functions";
 import { GoogleSignInButton } from "@/components/google-sign-in-button";
 import { AccountMenu } from "@/components/account-menu";
@@ -38,23 +38,60 @@ type Attach = { name: string; kind: "image" | "text"; data: string };
 const readAs = (f: File, how: "url" | "text") => new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = rej; how === "url" ? r.readAsDataURL(f) : r.readAsText(f); });
 const host = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return u; } };
 
-function CodeBlock({ lang, code }: { lang: string; code: string }) {
+type Block = { lang: string; code: string };
+const PREVIEWABLE = /^(html?|svg|xml|css|js|javascript|jsx|tsx|react)$/i;
+/** Builds one runnable page from every web code block in an answer. */
+function buildPreview(blocks: Block[]): string | null {
+  const of = (re: RegExp) => blocks.filter((b) => re.test(b.lang)).map((b) => b.code);
+  const html = of(/^(html?|xml)$/i).join("\n") || blocks.filter((b) => !b.lang && /^\s*<(!doctype|html|div|body)/i.test(b.code)).map((b) => b.code).join("\n");
+  const svg = of(/^svg$/i).join("\n");
+  const css = of(/^css$/i).join("\n");
+  const js = of(/^(js|javascript)$/i).join("\n");
+  const jsx = of(/^(jsx|tsx|react)$/i).join("\n");
+  if (!html && !svg && !css && !js && !jsx) return null;
+  const style = css ? `<style>${css}</style>` : "";
+  const script = js ? `<script>${js}<\/script>` : "";
+  const react = jsx ? `<div id="root"></div><script src="https://unpkg.com/react@18/umd/react.development.js"><\/script><script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"><\/script><script src="https://unpkg.com/@babel/standalone@7/babel.min.js"><\/script><script type="text/plain" id="src">const {useState,useEffect,useRef,useMemo}=React;${jsx.replace(/^import .*$/gm, "").replace(/export default /g, "").replace(/<\/script/gi, "<\\/script")}
+const __C=typeof App!=="undefined"?App:${(jsx.match(/(?:function|const|class)\s+([A-Z]\w*)/g) ?? []).map((m) => m.split(/\s+/)[1]).pop() ?? "null"};if(__C)ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(__C));<\/script><script>try{eval(Babel.transform(document.getElementById("src").textContent,{presets:["react"]}).code)}catch(e){document.body.insertAdjacentHTML("beforeend","<pre style=color:red>"+e+"</pre>")}<\/script>` : "";
+  if (/<html|<body/i.test(html)) return html.replace(/<\/head>/i, `${style}</head>`).replace(/<\/body>/i, `${script}${react}</body>`) + (/<\/body>/i.test(html) ? "" : script + react);
+  return `<!doctype html><html><head><meta charset="utf-8">${style}</head><body${svg && !html ? ' style="margin:0;display:grid;place-items:center;min-height:100vh"' : ""}>${html}${svg}${script}${react}</body></html>`;
+}
+
+function CodeBlock({ lang, code, preview }: { lang: string; code: string; preview: string | null }) {
   const [copied, setCopied] = useState(false);
-  const [show, setShow] = useState(false);
-  const web = /^(html?|svg|xml)$/i.test(lang) || /^\s*<(!doctype|html|svg|div|body)/i.test(code);
-  const doc = /^svg$/i.test(lang) || /^\s*<svg/i.test(code) ? `<body style="margin:0;display:grid;place-items:center">${code}</body>` : code;
+  const web = !!preview && (PREVIEWABLE.test(lang) || /^\s*</.test(code));
+  const [show, setShow] = useState(web);
+  const [full, setFull] = useState(false);
+  const doc = preview ?? "";
   return (
     <div className="my-2 overflow-hidden rounded-lg border bg-code text-code-foreground">
       <div className="flex items-center justify-between border-b border-border/20 px-3 py-1.5 text-xs opacity-80">
         <span className="font-mono">{lang || "code"}</span>
         <span className="flex items-center gap-3">
-        {web && <button type="button" onClick={() => setShow((v) => !v)} className="hover:opacity-100">{show ? "Code" : "Preview"}</button>}
+        {web && (
+          <span className="flex rounded-md bg-background/10 p-0.5">
+            {(["Preview", "Code"] as const).map((l) => (
+              <button key={l} type="button" onClick={() => setShow(l === "Preview")}
+                className={`rounded px-2.5 py-1 font-medium ${show === (l === "Preview") ? "bg-primary text-primary-foreground opacity-100" : "hover:opacity-100"}`}>{l}</button>
+            ))}
+          </span>
+        )}
+        {web && show && <button type="button" onClick={() => setFull(true)} className="flex items-center gap-1 hover:opacity-100"><Maximize2 size={12} /> Full screen</button>}
         <button type="button" onClick={() => { navigator.clipboard.writeText(code); setCopied(true); setTimeout(() => setCopied(false), 1500); }} className="flex items-center gap-1 hover:opacity-100">
           {copied ? <><Check size={12} /> Copied</> : <><Copy size={12} /> Copy</>}
         </button>
         </span>
       </div>
-      {show ? <iframe title="Code preview" sandbox="allow-scripts" srcDoc={doc} className="h-80 w-full bg-white" />
+      {show && full && (
+        <div className="fixed inset-0 z-50 flex flex-col bg-black">
+          <div className="flex items-center justify-between px-3 py-2 text-sm text-white">
+            <span>Preview</span>
+            <button type="button" onClick={() => setFull(false)} className="flex items-center gap-1 rounded px-2 py-1 hover:bg-white/10"><Minimize2 size={14} /> Exit full screen</button>
+          </div>
+          <iframe title="Full screen preview" sandbox="allow-scripts" srcDoc={doc} className="w-full flex-1 bg-white" />
+        </div>
+      )}
+      {show ? <iframe title="Code preview" sandbox="allow-scripts" srcDoc={doc} className="h-[34rem] w-full bg-white" />
         : <pre className="overflow-x-auto p-3 text-sm leading-relaxed"><code className="font-mono">{code}</code></pre>}
     </div>
   );
@@ -63,9 +100,13 @@ function CodeBlock({ lang, code }: { lang: string; code: string }) {
 function RichText({ text }: { text: string }) {
   const parts = text.split(/```([\w+-]*)\n?([\s\S]*?)(?:```|$)/g);
   const out: React.ReactNode[] = [];
+  const blocks: Block[] = [];
+  for (let i = 1; i + 1 < parts.length; i += 3) blocks.push({ lang: parts[i] ?? "", code: (parts[i + 1] ?? "").replace(/\n$/, "") });
+  const preview = buildPreview(blocks);
+  const firstWeb = blocks.findIndex((b) => PREVIEWABLE.test(b.lang) || /^\s*</.test(b.code));
   for (let i = 0; i < parts.length; i += 3) {
     if (parts[i]) out.push(<Inline key={`t${i}`} text={parts[i]!} />);
-    if (i + 2 < parts.length) out.push(<CodeBlock key={`c${i}`} lang={parts[i + 1] ?? ""} code={(parts[i + 2] ?? "").replace(/\n$/, "")} />);
+    if (i + 2 < parts.length) out.push(<CodeBlock key={`c${i}`} lang={parts[i + 1] ?? ""} code={(parts[i + 2] ?? "").replace(/\n$/, "")} preview={(i - 0) / 3 === firstWeb ? preview : null} />);
   }
   return <>{out}</>;
 }

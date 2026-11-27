@@ -37,7 +37,7 @@ export const sendChat = createServerFn({ method: "POST" })
     };
   })
   .handler(async ({ data }) => {
-    const system = PERSONAS[data.ai]! + ` You can search the internet for current information; today is ${new Date().toDateString()}. When writing code, put it in fenced markdown code blocks with a language tag; when asked for a web page, game or visual demo, write it as one complete self-contained html code block (inline CSS and JS) so it can be previewed. When you use web info, cite sources inline as markdown links [site](url). For questions that don't need current information (math, logic, science, history, coding, writing, explanations, advice), answer from your own knowledge without searching: think it through carefully step by step, double-check facts and calculations, and give an accurate, expert-level answer. Keep your persona's tone and length.`;
+    const system = PERSONAS[data.ai]! + ` You can search the internet for current information; today is ${new Date().toDateString()}. When writing code, put it in fenced markdown code blocks with a language tag; when asked for a web page, game or visual demo, write it as one complete self-contained html code block (inline CSS and JS) so it can be previewed; for React, write a single jsx block defining a component named App. When you use web info, cite sources inline as markdown links [site](url). For questions that don't need current information (math, logic, science, history, coding, writing, explanations, advice), answer from your own knowledge without searching: think it through carefully step by step, double-check facts and calculations, and give an accurate, expert-level answer. Keep your persona's tone and length.`;
     try {
       if (data.ai === "gemini") {
         const res = await generateChatCompletion({
@@ -51,7 +51,7 @@ export const sendChat = createServerFn({ method: "POST" })
             ),
           ],
           tools: [{ type: "google_search" }],
-          reasoning_effort: "high",
+          reasoning_effort: "low",
         });
         const msg = res.choices[0]?.message;
         const reply = msg?.content ?? "";
@@ -67,7 +67,7 @@ export const sendChat = createServerFn({ method: "POST" })
             : { role: "assistant" as const, content: m.content },
         ),
         tools: [{ type: "web_search" }],
-        reasoning: { effort: "high" },
+        reasoning: { effort: "low" },
       });
       const parts = res.output.flatMap((o) => (o.type === "message" ? o.content : []));
       const reply = parts.map((c) => (c.type === "output_text" ? c.text : "")).join("");

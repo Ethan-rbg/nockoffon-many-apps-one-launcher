@@ -6,3 +6,6 @@
 - [x] Sign in with Google
 - [x] Save chat tabs and conversations to the signed-in account
 - [x] Add Microsoft Copilot tab
+- [x] Show code previews running by default
+- [x] Faster replies
+- [x] Full-screen preview
