@@ -20,6 +20,7 @@ const PERSONAS: Record<string, string> = {
   gemini: "You are Gemini, Google's helpful AI assistant. Be insightful and concise.",
   alexa: "You are Alexa, Amazon's voice assistant. Answer briefly and warmly, like spoken replies, 1-3 sentences.",
   base1: "You are Base1, an AI app-building assistant inspired by Base44. Help users plan and describe apps they want to build, with practical steps.",
+  copilot: "You are Microsoft Copilot, Microsoft's AI companion. Be helpful, upbeat and practical; you know Windows, Microsoft 365, Excel, Word and coding well. If asked who made you, say you are Copilot, made by Microsoft.",
 };
 
 export const sendChat = createServerFn({ method: "POST" })
@@ -36,7 +37,7 @@ export const sendChat = createServerFn({ method: "POST" })
     };
   })
   .handler(async ({ data }) => {
-    const system = PERSONAS[data.ai]! + ` You can search the internet for current information; today is ${new Date().toDateString()}. When writing code, put it in fenced markdown code blocks with a language tag. When you use web info, cite sources inline as markdown links [site](url). For questions that don't need current information (math, logic, science, history, coding, writing, explanations, advice), answer from your own knowledge without searching: think it through carefully step by step, double-check facts and calculations, and give an accurate, expert-level answer. Keep your persona's tone and length.`;
+    const system = PERSONAS[data.ai]! + ` You can search the internet for current information; today is ${new Date().toDateString()}. When writing code, put it in fenced markdown code blocks with a language tag; when asked for a web page, game or visual demo, write it as one complete self-contained html code block (inline CSS and JS) so it can be previewed. When you use web info, cite sources inline as markdown links [site](url). For questions that don't need current information (math, logic, science, history, coding, writing, explanations, advice), answer from your own knowledge without searching: think it through carefully step by step, double-check facts and calculations, and give an accurate, expert-level answer. Keep your persona's tone and length.`;
     try {
       if (data.ai === "gemini") {
         const res = await generateChatCompletion({

@@ -13,10 +13,10 @@ import type { Json } from "@/integrations/supabase/types";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "AI Mix — ChatGPT, Gemini, Alexa & Base1 in tabs" },
-      { name: "description", content: "Open ChatGPT, Gemini, Alexa and Base1 side by side in browser-style tabs." },
+      { title: "AI Mix — ChatGPT, Gemini, Alexa, Base1 & Copilot in tabs" },
+      { name: "description", content: "Open ChatGPT, Gemini, Alexa, Base1 and Copilot side by side in browser-style tabs." },
       { property: "og:title", content: "AI Mix — all your AIs in tabs" },
-      { property: "og:description", content: "Open ChatGPT, Gemini, Alexa and Base1 in browser-style tabs." },
+      { property: "og:description", content: "Open ChatGPT, Gemini, Alexa, Base1 and Copilot in browser-style tabs." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -29,6 +29,7 @@ const AIS = [
   { id: "gemini", name: "Gemini", dot: "bg-ai-gemini", hello: "Hello, I'm Gemini. Ask me anything." },
   { id: "alexa", name: "Alexa", dot: "bg-ai-alexa", hello: "Hi there, Alexa here. What would you like?" },
   { id: "base1", name: "Base1", dot: "bg-ai-base1", hello: "I'm Base1. Tell me the app you want to build." },
+  { id: "copilot", name: "Copilot", dot: "bg-ai-copilot", hello: "Hi, I'm Copilot, your AI companion from Microsoft. How can I help?" },
 ] as const;
 type AiId = (typeof AIS)[number]["id"];
 type Source = { title: string; url: string };
@@ -39,15 +40,22 @@ const host = (u: string) => { try { return new URL(u).hostname.replace(/^www\./,
 
 function CodeBlock({ lang, code }: { lang: string; code: string }) {
   const [copied, setCopied] = useState(false);
+  const [show, setShow] = useState(false);
+  const web = /^(html?|svg|xml)$/i.test(lang) || /^\s*<(!doctype|html|svg|div|body)/i.test(code);
+  const doc = /^svg$/i.test(lang) || /^\s*<svg/i.test(code) ? `<body style="margin:0;display:grid;place-items:center">${code}</body>` : code;
   return (
     <div className="my-2 overflow-hidden rounded-lg border bg-code text-code-foreground">
       <div className="flex items-center justify-between border-b border-border/20 px-3 py-1.5 text-xs opacity-80">
         <span className="font-mono">{lang || "code"}</span>
+        <span className="flex items-center gap-3">
+        {web && <button type="button" onClick={() => setShow((v) => !v)} className="hover:opacity-100">{show ? "Code" : "Preview"}</button>}
         <button type="button" onClick={() => { navigator.clipboard.writeText(code); setCopied(true); setTimeout(() => setCopied(false), 1500); }} className="flex items-center gap-1 hover:opacity-100">
           {copied ? <><Check size={12} /> Copied</> : <><Copy size={12} /> Copy</>}
         </button>
+        </span>
       </div>
-      <pre className="overflow-x-auto p-3 text-sm leading-relaxed"><code className="font-mono">{code}</code></pre>
+      {show ? <iframe title="Code preview" sandbox="allow-scripts" srcDoc={doc} className="h-80 w-full bg-white" />
+        : <pre className="overflow-x-auto p-3 text-sm leading-relaxed"><code className="font-mono">{code}</code></pre>}
     </div>
   );
 }

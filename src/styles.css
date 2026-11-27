@@ -72,6 +72,7 @@
   --color-ai-gemini: oklch(0.62 0.18 260);
   --color-ai-alexa: oklch(0.72 0.13 220);
   --color-ai-base1: oklch(0.72 0.17 55);
+  --color-ai-copilot: oklch(0.6 0.15 230);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-primary: var(--sidebar-primary);
