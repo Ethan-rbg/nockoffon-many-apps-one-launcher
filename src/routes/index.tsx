@@ -4,6 +4,9 @@ const findAi = (id: string) => AIS.find((a) => a.id === id) ?? AIS[0];
 import { useServerFn } from "@tanstack/react-start";
 import { Plus, X, Send, Paperclip, FileText, Copy, Check } from "lucide-react";
 import { sendChat } from "@/lib/chat.functions";
+import { GoogleSignInButton } from "@/components/google-sign-in-button";
+import { AccountMenu } from "@/components/account-menu";
+import { useAuthState } from "@/lib/auth-session";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -76,6 +79,14 @@ function Inline({ text }: { text: string }) {
 }
 type Tab = { key: number; ai: AiId; messages: Msg[] };
 
+/** Header corner that follows the session: sign in, then your account. */
+function AuthSlot() {
+  const { user, ready } = useAuthState();
+  if (user) return <AccountMenu />;
+  if (!ready) return <div className="h-8 w-40 rounded-md bg-background/40" aria-hidden="true" />;
+  return <GoogleSignInButton size="sm" />;
+}
+
 function Index() {
   const [tabs, setTabs] = useState<Tab[]>([{ key: 0, ai: "chatgpt", messages: [] }]);
   const [active, setActive] = useState(0);
@@ -125,6 +136,9 @@ function Index() {
               ))}
             </div>
           )}
+        </div>
+        <div className="ml-auto mb-1 flex items-center pr-1">
+          <AuthSlot />
         </div>
       </div>
       {tab ? <ChatPane key={tab.key} tab={tab} onChange={(m) => update(tab.key, m)} /> : (

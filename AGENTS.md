@@ -28,3 +28,10 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+
+- Auth session state comes from the single shared store in `src/lib/auth-session.ts`
+  (`useAuthState`, `signOut`). Components must not register their own
+  `onAuthStateChange` listener: one subscription keeps every reader in sync and
+  avoids duplicate work on each mount.
