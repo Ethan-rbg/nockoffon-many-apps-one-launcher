@@ -12,3 +12,4 @@
 - [x] Add Lovable AI and Bubble AI tabs
 - [x] Publish generated previews with shareable links and verify signed-in publishing and public viewing
 - [x] Make Bubble AI build complete browser apps with a persistent publishing action
+- [x] Extend working-app generation and persistent publishing to Base44 and Lovable AI

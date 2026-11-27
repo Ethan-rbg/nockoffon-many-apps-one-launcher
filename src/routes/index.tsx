@@ -15,10 +15,10 @@ import type { Json } from "@/integrations/supabase/types";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "AI Mix — ChatGPT, Gemini, Alexa, Base1 & Copilot in tabs" },
-      { name: "description", content: "Open ChatGPT, Gemini, Alexa, Base1 and Copilot side by side in browser-style tabs." },
+      { title: "AI Mix — AI chats and app builders in tabs" },
+      { name: "description", content: "Chat with AI assistants and build publishable browser apps with Bubble, Base44 and Lovable-inspired builders." },
       { property: "og:title", content: "AI Mix — all your AIs in tabs" },
-      { property: "og:description", content: "Open ChatGPT, Gemini, Alexa, Base1 and Copilot in browser-style tabs." },
+      { property: "og:description", content: "Chat with AI assistants and build publishable browser apps with Bubble, Base44 and Lovable-inspired builders." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -30,7 +30,7 @@ const AIS = [
   { id: "chatgpt", name: "ChatGPT", dot: "bg-ai-chatgpt", hello: "Hi! I'm ChatGPT. What can I help with?" },
   { id: "gemini", name: "Gemini", dot: "bg-ai-gemini", hello: "Hello, I'm Gemini. Ask me anything." },
   { id: "alexa", name: "Alexa", dot: "bg-ai-alexa", hello: "Hi there, Alexa here. What would you like?" },
-  { id: "base1", name: "Base1", dot: "bg-ai-base1", hello: "I'm Base1. Tell me the app you want to build." },
+  { id: "base1", name: "Base44", dot: "bg-ai-base1", hello: "Tell me the app you want to build." },
   { id: "copilot", name: "Copilot", dot: "bg-ai-copilot", hello: "Hi, I'm Copilot, your AI companion from Microsoft. How can I help?" },
   { id: "lovable", name: "Lovable AI", dot: "bg-ai-lovable", hello: "Hey! I'm Lovable. Describe the app or website you want and I'll build it." },
   { id: "bubble", name: "Bubble AI", dot: "bg-ai-bubble", hello: "Hi, I'm Bubble AI. Let's design your no-code app together." },
@@ -271,8 +271,8 @@ function ChatPane({ tab, onChange }: { tab: Tab; onChange: (m: Msg[]) => void })
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {generatedPreview && <div className={`flex shrink-0 items-center justify-end border-b px-4 py-2 ${tab.ai === "bubble" ? "" : "hidden"}`}>
-        <PublishPreview key={generatedPreview} html={generatedPreview} open={publishOpen} onOpenChange={setPublishOpen} hideTrigger={tab.ai !== "bubble"} />
+      {generatedPreview && <div className={`flex shrink-0 items-center justify-end border-b px-4 py-2 ${["bubble", "base1", "lovable"].includes(tab.ai) ? "" : "hidden"}`}>
+        <PublishPreview key={generatedPreview} html={generatedPreview} open={publishOpen} onOpenChange={setPublishOpen} hideTrigger={!["bubble", "base1", "lovable"].includes(tab.ai)} />
       </div>}
       <div className="flex-1 overflow-y-auto">
         <div className="mx-auto flex max-w-3xl flex-col gap-4 px-4 py-8">
