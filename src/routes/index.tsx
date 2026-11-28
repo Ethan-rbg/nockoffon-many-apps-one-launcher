@@ -16,6 +16,7 @@ import type { Json } from "@/integrations/supabase/types";
 import { AiTab } from "@/components/ai-tab";
 import { Button } from "@/components/ui/button";
 import { tabsToKeep } from "@/lib/tab-actions";
+import { readZipAttachment, MAX_ZIP_BYTES } from "@/lib/zip-attachment";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -43,7 +44,7 @@ const AIS = [
 type AiId = (typeof AIS)[number]["id"];
 type Source = { title: string; url: string };
 type Msg = { role: "user" | "assistant"; content: string; sources?: Source[]; images?: string[]; files?: string[] };
-type Attach = { name: string; kind: "image" | "text"; data: string };
+type Attach = { name: string; kind: "image" | "text"; data: string; notice?: string };
 const readAs = (f: File, how: "url" | "text") => new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = rej; how === "url" ? r.readAsDataURL(f) : r.readAsText(f); });
 const host = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return u; } };
 
@@ -297,22 +298,33 @@ function ChatPane({ tab, onChange }: { tab: Tab; onChange: (m: Msg[]) => void })
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [files, setFiles] = useState<Attach[]>([]);
+  const [readingFiles, setReadingFiles] = useState(false);
   const [publishOpen, setPublishOpen] = useState(false);
   const generatedPreview = latestPreview(tab.messages);
   const fileInput = useRef<HTMLInputElement>(null);
   const addFiles = async (list: FileList | null) => {
     if (!list) return;
     setErr(null);
+    setReadingFiles(true);
     const next: Attach[] = [];
+    try {
     for (const f of Array.from(list)) {
+      try {
+      if (/\.zip$/i.test(f.name)) {
+        if (f.size > MAX_ZIP_BYTES) { setErr(`${f.name} is too big (ZIP max 20 MB).`); continue; }
+        const result = await readZipAttachment(new Uint8Array(await f.arrayBuffer()));
+        next.push({ name: f.name, kind: "text", data: result.text, notice: result.notice });
+      } else
       if (f.type.startsWith("image/")) {
         if (f.size > 4_000_000) { setErr(`${f.name} is too big (max 4 MB).`); continue; }
         next.push({ name: f.name, kind: "image", data: await readAs(f, "url") });
       } else if (f.size <= 500_000 && (f.type.startsWith("text/") || /\.(txt|md|csv|json|html?|css|js|ts|tsx|py|xml|ya?ml|log)$/i.test(f.name))) {
         next.push({ name: f.name, kind: "text", data: await readAs(f, "text") });
-      } else setErr(`${f.name} isn't supported. Attach images or text files.`);
+      } else setErr(`${f.name} isn't supported. Attach ZIP, image, or text files.`);
+      } catch (error) { setErr(`${f.name}: ${error instanceof Error ? error.message : "Couldn't read this file."}`); }
     }
     setFiles((cur) => [...cur, ...next].slice(0, 6));
+    } finally { setReadingFiles(false); }
   };
   const end = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -331,7 +343,7 @@ function ChatPane({ tab, onChange }: { tab: Tab; onChange: (m: Msg[]) => void })
 
   const send = async () => {
     const text = input.trim();
-    if ((!text && !files.length) || busy) return;
+    if ((!text && !files.length) || busy || readingFiles) return;
     if (!files.length && isPublishRequest(text) && generatedPreview) {
       setPublishOpen(true); setInput(""); setErr(null); return;
     }
@@ -415,18 +427,18 @@ function ChatPane({ tab, onChange }: { tab: Tab; onChange: (m: Msg[]) => void })
           {files.map((f, i) => (
             <div key={i} className="flex items-center gap-2 rounded-lg border bg-card px-2 py-1 text-sm">
               {f.kind === "image" ? <img src={f.data} alt="" className="h-8 w-8 rounded object-cover" /> : <FileText size={16} />}
-              <span className="max-w-40 truncate">{f.name}</span>
+              <span className="min-w-0"><span className="block max-w-40 truncate" title={f.name}>{f.name}</span>{f.notice && <span className="block max-w-60 text-xs text-muted-foreground">{f.notice}</span>}</span>
               <button type="button" aria-label={`Remove ${f.name}`} onClick={() => setFiles((c) => c.filter((_, j) => j !== i))}><X size={14} /></button>
             </div>
           ))}
         </div>
       )}
       <form onSubmit={(e) => { e.preventDefault(); send(); }} className="mx-auto mb-6 flex w-full max-w-3xl gap-2 px-4">
-        <input ref={fileInput} type="file" multiple accept="image/*,.txt,.md,.csv,.json,.html,.css,.js,.ts,.tsx,.py,.xml,.yaml,.yml,.log" className="hidden" onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
-        <button type="button" aria-label="Attach file" onClick={() => fileInput.current?.click()} className="rounded-full border bg-card p-3 hover:bg-accent"><Paperclip size={18} /></button>
+        <input ref={fileInput} type="file" multiple accept="image/*,.zip,application/zip,.txt,.md,.csv,.json,.html,.css,.js,.ts,.tsx,.py,.xml,.yaml,.yml,.log" className="hidden" onChange={(e) => { void addFiles(e.target.files); e.target.value = ""; }} />
+        <Button type="button" variant="outline" size="icon" disabled={readingFiles} aria-label={readingFiles ? "Reading files" : "Attach file"} title={readingFiles ? "Reading files…" : "Attach file"} onClick={() => fileInput.current?.click()} className="h-12 w-12 shrink-0 rounded-full bg-card"><Paperclip size={18} /></Button>
         <input ref={inputRef} title="Press / to jump here" value={input} onChange={(e) => setInput(e.target.value)} placeholder={`Message ${ai.name}…`}
           className="min-w-0 flex-1 rounded-full border bg-card px-5 py-3 outline-none focus:ring-2 focus:ring-ring" />
-        <button disabled={busy || (!input.trim() && !files.length)} aria-label="Send" className="rounded-full bg-primary p-3 text-primary-foreground disabled:opacity-40"><Send size={18} /></button>
+        <button disabled={busy || readingFiles || (!input.trim() && !files.length)} aria-label="Send" className="rounded-full bg-primary p-3 text-primary-foreground disabled:opacity-40"><Send size={18} /></button>
       </form>
     </div>
   );

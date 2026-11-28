@@ -31,6 +31,8 @@ use the editor.
 
 ## Project rules
 
+- Read ZIP attachments with the bounded browser-safe ZIP helper; never execute archive content or include dependency folders, repository metadata, or secret files in AI context.
+
 - Keep tab menus in the shared AiTab component and tab-position operations in a browser-safe helper so horizontal and vertical layouts use identical commands.
 
 - Publish only generated HTML through an authenticated server function; share pages render it in an opaque-origin sandbox iframe so generated scripts cannot access app sessions.

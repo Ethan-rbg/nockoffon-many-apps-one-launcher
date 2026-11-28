@@ -21,3 +21,4 @@
 - [x] Unpublish button: take a published app down from the publish dialog and My Apps
 - [x] Restore the My AI Mix app link removed by an earlier publishing test
 - [x] Chrome-style tab menu with left-click access, vertical/horizontal tabs, duplicate and close commands
+- [x] Attach ZIP projects and send extracted text/code to the AI with safe size limits and skipped-file notices
