@@ -294,6 +294,7 @@ function Index() {
           )}
         </div>
         <div className="ml-auto mb-1 flex shrink-0 items-center gap-1 pl-2 pr-1">
+          <Link to="/updates" title="Updates" className="rounded-full px-2 py-1 text-xs text-muted-foreground hover:bg-background/60 hover:text-foreground">Updates</Link>
           <Link to="/apps" aria-label="My published apps" title="My apps" className="rounded-full p-2 text-muted-foreground hover:bg-background/60 hover:text-foreground"><LayoutGrid size={16} /></Link>
           <ThemeToggle />
           <AuthSlot />

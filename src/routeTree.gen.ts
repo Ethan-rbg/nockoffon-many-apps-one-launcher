@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AppsRouteImport } from './routes/apps'
+import { Route as UpdatesRouteImport } from './routes/updates'
 import { Route as PPreviewIdRouteImport } from './routes/p.$previewId'
 
 const IndexRoute = IndexRouteImport.update({
@@ -23,6 +24,11 @@ const AppsRoute = AppsRouteImport.update({
   path: '/apps',
   getParentRoute: () => rootRouteImport,
 } as any)
+const UpdatesRoute = UpdatesRouteImport.update({
+  id: '/updates',
+  path: '/updates',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PPreviewIdRoute = PPreviewIdRouteImport.update({
   id: '/p/$previewId',
   path: '/p/$previewId',
@@ -32,30 +38,34 @@ const PPreviewIdRoute = PPreviewIdRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/apps': typeof AppsRoute
+  '/updates': typeof UpdatesRoute
   '/p/$previewId': typeof PPreviewIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/apps': typeof AppsRoute
+  '/updates': typeof UpdatesRoute
   '/p/$previewId': typeof PPreviewIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/apps': typeof AppsRoute
+  '/updates': typeof UpdatesRoute
   '/p/$previewId': typeof PPreviewIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/apps' | '/p/$previewId'
+  fullPaths: '/' | '/apps' | '/updates' | '/p/$previewId'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/apps' | '/p/$previewId'
-  id: '__root__' | '/' | '/apps' | '/p/$previewId'
+  to: '/' | '/apps' | '/updates' | '/p/$previewId'
+  id: '__root__' | '/' | '/apps' | '/updates' | '/p/$previewId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AppsRoute: typeof AppsRoute
+  UpdatesRoute: typeof UpdatesRoute
   PPreviewIdRoute: typeof PPreviewIdRoute
 }
 
@@ -75,6 +85,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/updates': {
+      id: '/updates'
+      path: '/updates'
+      fullPath: '/updates'
+      preLoaderRoute: typeof UpdatesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/p/$previewId': {
       id: '/p/$previewId'
       path: '/p/$previewId'
@@ -88,6 +105,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AppsRoute: AppsRoute,
+  UpdatesRoute: UpdatesRoute,
   PPreviewIdRoute: PPreviewIdRoute,
 }
 export const routeTree = rootRouteImport

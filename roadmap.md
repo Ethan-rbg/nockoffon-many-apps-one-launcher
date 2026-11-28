@@ -25,3 +25,4 @@
 - [x] Reduce generation waiting and show answers as they arrive, preserving citations and completed app previews
 - [x] Chat commands that control the app (open/switch/close tabs, theme, layout, My Apps, full screen, regenerate)
 - [x] Control the app in any wording via AI action markers
+- [x] Updates page with version history
