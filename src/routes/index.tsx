@@ -13,6 +13,9 @@ import { withoutLastAnswer } from "@/lib/chat-history";
 import { useTheme } from "@/lib/theme";
 import { PublishPreview } from "@/components/publish-preview";
 import type { Json } from "@/integrations/supabase/types";
+import { AiTab } from "@/components/ai-tab";
+import { Button } from "@/components/ui/button";
+import { tabsToKeep } from "@/lib/tab-actions";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -142,6 +145,16 @@ function Index() {
   const [tabs, setTabs] = useState<Tab[]>([{ key: 0, ai: "chatgpt", messages: [] }]);
   const [active, setActive] = useState(0);
   const [picker, setPicker] = useState(false);
+  const [vertical, setVertical] = useState(false);
+  const [insertAfter, setInsertAfter] = useState<number | null>(null);
+  useEffect(() => {
+    try { setVertical(localStorage.getItem("ai-mix-tab-layout") === "vertical"); } catch { /* Storage is optional. */ }
+  }, []);
+  const toggleLayout = () => {
+    const next = !vertical;
+    setVertical(next);
+    try { localStorage.setItem("ai-mix-tab-layout", next ? "vertical" : "horizontal"); } catch { /* Storage is optional. */ }
+  };
   const nextKey = useRef(1);
   const tab = tabs.find((t) => t.key === active);
   const { user } = useAuthState();
@@ -185,7 +198,7 @@ function Index() {
         return;
       }
       const key = e.key.toLowerCase();
-      if (key === "n") { e.preventDefault(); setPicker((p) => !p); }
+      if (key === "n") { e.preventDefault(); setInsertAfter(null); setPicker((p) => !p); }
       else if (key === "w") { e.preventDefault(); close(active); }
     };
     window.addEventListener("keydown", onKey);
@@ -194,9 +207,14 @@ function Index() {
 
   const open = (ai: AiId) => {
     const key = nextKey.current++;
-    setTabs((t) => [...t, { key, ai, messages: [] }]);
+    setTabs((t) => {
+      const index = insertAfter === null ? -1 : t.findIndex((x) => x.key === insertAfter);
+      const position = index < 0 ? t.length : index + 1;
+      return [...t.slice(0, position), { key, ai, messages: [] }, ...t.slice(position)];
+    });
     setActive(key);
     setPicker(false);
+    setInsertAfter(null);
   };
   const close = (key: number) => {
     const rest = tabs.filter((x) => x.key !== key);
@@ -206,33 +224,45 @@ function Index() {
   const update = (key: number, messages: Msg[]) =>
     setTabs((t) => t.map((x) => (x.key === key ? { ...x, messages } : x)));
 
+  const closeMany = (key: number, mode: "others" | "right") => {
+    const rest = tabsToKeep(tabs, key, mode);
+    setTabs(rest);
+    if (!rest.some((t) => t.key === active)) setActive(key);
+  };
+  const duplicate = (source: Tab) => {
+    const key = nextKey.current++;
+    setTabs((current) => {
+      const index = current.findIndex((t) => t.key === source.key);
+      if (index < 0) return current;
+      return [...current.slice(0, index + 1), { ...source, key, messages: structuredClone(source.messages) }, ...current.slice(index + 1)];
+    });
+    setActive(key);
+  };
+  const tabList = <div role="tablist" aria-label="AI chats" aria-orientation={vertical ? "vertical" : "horizontal"}
+    className={vertical ? "flex min-h-0 flex-col gap-1 overflow-y-auto p-2" : "order-last flex w-full min-w-0 items-end gap-1 overflow-x-auto sm:order-none sm:w-auto [scrollbar-width:none]"}>
+    {tabs.map((t, index) => {
+      const ai = findAi(t.ai);
+      return <AiTab key={t.key} name={ai.name} dot={ai.dot} active={t.key === active} vertical={vertical}
+        canCloseOthers={tabs.length > 1} canCloseRight={index < tabs.length - 1}
+        onSelect={() => setActive(t.key)} onClose={() => close(t.key)} onToggleLayout={toggleLayout}
+        onNew={() => { setInsertAfter(t.key); setPicker(true); }} onDuplicate={() => duplicate(t)}
+        onCloseOthers={() => closeMany(t.key, "others")} onCloseRight={() => closeMany(t.key, "right")} />;
+    })}
+  </div>;
+
   return (
     <div className="flex h-screen w-full flex-col overflow-hidden bg-background font-sans text-foreground">
-      <div className="flex items-end gap-1 bg-chrome px-2 pt-2">
-        <span className="mb-2 mr-3 shrink-0 px-2 font-display text-lg font-bold tracking-tight">AI<span className="text-primary">mix</span></span>
-        <div className="flex min-w-0 items-end gap-1 overflow-x-auto [scrollbar-width:none]">
-        {tabs.map((t) => {
-          const ai = findAi(t.ai);
-          const on = t.key === active;
-          return (
-            <div key={t.key} title={ai.name} ref={on ? (el) => { el?.scrollIntoView({ block: "nearest", inline: "nearest" }); } : undefined} onClick={() => setActive(t.key)}
-              className={`group flex w-44 min-w-16 shrink cursor-pointer items-center gap-2 rounded-t-lg px-3 py-2 text-sm ${on ? "bg-background" : "text-muted-foreground hover:bg-background/50"}`}>
-              <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${ai.dot}`} />
-              <span className="flex-1 truncate">{ai.name}</span>
-              <button aria-label={`Close ${ai.name}`} onClick={(e) => { e.stopPropagation(); close(t.key); }}
-                className="rounded p-0.5 opacity-60 hover:bg-muted hover:opacity-100"><X size={14} /></button>
-            </div>
-          );
-        })}
-        </div>
+      <div className="flex shrink-0 flex-wrap items-end gap-1 bg-chrome px-2 pt-2 sm:flex-nowrap">
+        <span className="mb-2 mr-1 shrink-0 px-2 font-display text-lg font-bold sm:mr-3">AI<span className="text-primary">mix</span></span>
+        {!vertical && tabList}
         <div className="relative mb-1 shrink-0">
-          <button aria-label="New tab" title="New tab (Alt+N)" onClick={() => setPicker((p) => !p)} className="rounded-full p-1.5 hover:bg-background/60"><Plus size={16} /></button>
+          <Button variant="ghost" size="icon" aria-label="New tab" title="New tab (Alt+N)" onClick={() => { setInsertAfter(null); setPicker((p) => !p); }} className="h-8 w-8 rounded-full"><Plus size={16} /></Button>
           {picker && (
             <div className="absolute left-0 top-9 z-10 w-48 rounded-lg border bg-popover p-1 shadow-lg">
               {AIS.map((a) => (
-                <button key={a.id} onClick={() => open(a.id)} className="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm hover:bg-accent">
+                <Button variant="ghost" key={a.id} onClick={() => open(a.id)} className="flex w-full justify-start gap-2 rounded px-3 py-2 text-left text-sm">
                   <span className={`h-2.5 w-2.5 rounded-full ${a.dot}`} />{a.name}
-                </button>
+                </Button>
               ))}
             </div>
           )}
@@ -243,14 +273,19 @@ function Index() {
           <AuthSlot />
         </div>
       </div>
+      <div className="flex min-h-0 min-w-0 flex-1">
+      {vertical && <aside aria-label="Vertical tabs" className="flex w-36 shrink-0 flex-col border-r bg-chrome sm:w-52">{tabList}</aside>}
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       {tab ? <ChatPane key={tab.key} tab={tab} onChange={(m) => update(tab.key, m)} /> : (
         <div className="flex flex-1 flex-col items-center justify-center gap-4">
           <p className="text-muted-foreground">No tabs open. Pick an AI:</p>
-          <div className="flex gap-2">{AIS.map((a) => (
+          <div className="flex flex-wrap justify-center gap-2">{AIS.map((a) => (
             <button key={a.id} onClick={() => open(a.id)} className="flex items-center gap-2 rounded-full border px-4 py-2 text-sm hover:bg-accent">
               <span className={`h-2.5 w-2.5 rounded-full ${a.dot}`} />{a.name}</button>))}</div>
         </div>
       )}
+      </div>
+      </div>
     </div>
   );
 }
@@ -390,7 +425,7 @@ function ChatPane({ tab, onChange }: { tab: Tab; onChange: (m: Msg[]) => void })
         <input ref={fileInput} type="file" multiple accept="image/*,.txt,.md,.csv,.json,.html,.css,.js,.ts,.tsx,.py,.xml,.yaml,.yml,.log" className="hidden" onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
         <button type="button" aria-label="Attach file" onClick={() => fileInput.current?.click()} className="rounded-full border bg-card p-3 hover:bg-accent"><Paperclip size={18} /></button>
         <input ref={inputRef} title="Press / to jump here" value={input} onChange={(e) => setInput(e.target.value)} placeholder={`Message ${ai.name}…`}
-          className="flex-1 rounded-full border bg-card px-5 py-3 outline-none focus:ring-2 focus:ring-ring" />
+          className="min-w-0 flex-1 rounded-full border bg-card px-5 py-3 outline-none focus:ring-2 focus:ring-ring" />
         <button disabled={busy || (!input.trim() && !files.length)} aria-label="Send" className="rounded-full bg-primary p-3 text-primary-foreground disabled:opacity-40"><Send size={18} /></button>
       </form>
     </div>

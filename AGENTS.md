@@ -31,6 +31,8 @@ use the editor.
 
 ## Project rules
 
+- Keep tab menus in the shared AiTab component and tab-position operations in a browser-safe helper so horizontal and vertical layouts use identical commands.
+
 - Publish only generated HTML through an authenticated server function; share pages render it in an opaque-origin sandbox iframe so generated scripts cannot access app sessions.
 - Keep preview assembly in a browser-safe helper shared by chat rendering and publishing so both use the same generated page.
 - Share app-generation and publishing guidance across builder personas so they produce complete browser apps and consistently disclose unconnected services.
