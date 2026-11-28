@@ -15,6 +15,32 @@ export const publishPreview = createServerFn({ method: "POST" })
     return { id: row.id, error: null };
   });
 
+/** Every page this account published, newest first, without the page body. */
+export const listMyPreviews = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { data, error } = await context.supabase.from("published_previews")
+      .select("id, title, created_at")
+      .eq("user_id", context.userId)
+      .order("created_at", { ascending: false })
+      .limit(100);
+    if (error) return { rows: [], error: "Couldn't load your published apps. Try again." };
+    return { rows: data ?? [], error: null };
+  });
+
+/** Take one page down; the owner check is in the row-level policy too. */
+export const deleteMyPreview = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => previewIdSchema.parse(input))
+  .handler(async ({ data, context }) => {
+    const { error } = await context.supabase.from("published_previews")
+      .delete()
+      .eq("id", data.id)
+      .eq("user_id", context.userId);
+    if (error) return { error: "Couldn't remove that page. Try again." };
+    return { error: null };
+  });
+
 export const getPublishedPreview = createServerFn({ method: "GET" })
   .inputValidator((input: unknown) => previewIdSchema.parse(input))
   .handler(async ({ data }) => {

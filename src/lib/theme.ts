@@ -1,0 +1,53 @@
+// Light/dark choice, remembered on this device.
+//
+// The theme is applied by toggling the `dark` class on <html>, which is what the
+// .dark token block in src/styles.css keys off. The stored value is only read in
+// an effect: reading it while rendering would hydrate differently on the server.
+import { useEffect, useState } from "react";
+
+export type Theme = "light" | "dark";
+const KEY = "ai-mix-theme";
+
+function read(): Theme | null {
+  try {
+    const v = localStorage.getItem(KEY);
+    return v === "dark" || v === "light" ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+export function useTheme() {
+  const [theme, setTheme] = useState<Theme>("light");
+  const [touched, setTouched] = useState(false);
+
+  // Start from the saved choice, otherwise the device's own preference.
+  useEffect(() => {
+    const stored = read();
+    if (stored) {
+      setTheme(stored);
+      return;
+    }
+    if (window.matchMedia?.("(prefers-color-scheme: dark)").matches) setTheme("dark");
+  }, []);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", theme === "dark");
+    // Only persist a choice the person actually made, never the initial default.
+    if (touched) {
+      try {
+        localStorage.setItem(KEY, theme);
+      } catch {
+        /* storage unavailable: the choice still applies for this visit */
+      }
+    }
+  }, [theme, touched]);
+
+  return {
+    theme,
+    toggle: () => {
+      setTouched(true);
+      setTheme((t) => (t === "dark" ? "light" : "dark"));
+    },
+  };
+}

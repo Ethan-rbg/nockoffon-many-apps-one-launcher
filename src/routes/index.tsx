@@ -1,14 +1,16 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import React, { useState, useRef, useEffect } from "react";
 const findAi = (id: string) => AIS.find((a) => a.id === id) ?? AIS[0];
 import { useServerFn } from "@tanstack/react-start";
-import { Plus, X, Send, Paperclip, FileText, Copy, Check, Maximize2, Minimize2 } from "lucide-react";
+import { Plus, X, Send, Paperclip, FileText, Copy, Check, Maximize2, Minimize2, RefreshCw, Moon, Sun, LayoutGrid } from "lucide-react";
 import { sendChat } from "@/lib/chat.functions";
 import { GoogleSignInButton } from "@/components/google-sign-in-button";
 import { AccountMenu } from "@/components/account-menu";
 import { useAuthState } from "@/lib/auth-session";
 import { supabase } from "@/integrations/supabase/client";
 import { buildPreview, PREVIEWABLE, latestPreview, isPublishRequest, type Block } from "@/lib/preview";
+import { withoutLastAnswer } from "@/lib/chat-history";
+import { useTheme } from "@/lib/theme";
 import { PublishPreview } from "@/components/publish-preview";
 import type { Json } from "@/integrations/supabase/types";
 
@@ -125,6 +127,17 @@ function AuthSlot() {
   return <GoogleSignInButton size="sm" />;
 }
 
+/** Light/dark switch for the whole app. */
+function ThemeToggle() {
+  const { theme, toggle } = useTheme();
+  return (
+    <button type="button" onClick={toggle} aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+      title={theme === "dark" ? "Light mode" : "Dark mode"} className="rounded-full p-2 text-muted-foreground hover:bg-background/60 hover:text-foreground">
+      {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
+    </button>
+  );
+}
+
 function Index() {
   const [tabs, setTabs] = useState<Tab[]>([{ key: 0, ai: "chatgpt", messages: [] }]);
   const [active, setActive] = useState(0);
@@ -162,6 +175,23 @@ function Index() {
     return () => clearTimeout(id);
   }, [tabs, active, user]);
 
+  // Browser-style keys: Alt+N new tab, Alt+W close tab, Alt+1-9 jump to a tab.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!e.altKey || e.ctrlKey || e.metaKey) return;
+      if (/^[1-9]$/.test(e.key)) {
+        const next = tabs[Number(e.key) - 1];
+        if (next) { e.preventDefault(); setActive(next.key); }
+        return;
+      }
+      const key = e.key.toLowerCase();
+      if (key === "n") { e.preventDefault(); setPicker((p) => !p); }
+      else if (key === "w") { e.preventDefault(); close(active); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [tabs, active]);
+
   const open = (ai: AiId) => {
     const key = nextKey.current++;
     setTabs((t) => [...t, { key, ai, messages: [] }]);
@@ -196,7 +226,7 @@ function Index() {
         })}
         </div>
         <div className="relative mb-1 shrink-0">
-          <button aria-label="New tab" onClick={() => setPicker((p) => !p)} className="rounded-full p-1.5 hover:bg-background/60"><Plus size={16} /></button>
+          <button aria-label="New tab" title="New tab (Alt+N)" onClick={() => setPicker((p) => !p)} className="rounded-full p-1.5 hover:bg-background/60"><Plus size={16} /></button>
           {picker && (
             <div className="absolute left-0 top-9 z-10 w-48 rounded-lg border bg-popover p-1 shadow-lg">
               {AIS.map((a) => (
@@ -207,7 +237,9 @@ function Index() {
             </div>
           )}
         </div>
-        <div className="ml-auto mb-1 flex shrink-0 items-center pl-2 pr-1">
+        <div className="ml-auto mb-1 flex shrink-0 items-center gap-1 pl-2 pr-1">
+          <Link to="/apps" aria-label="My published apps" title="My apps" className="rounded-full p-2 text-muted-foreground hover:bg-background/60 hover:text-foreground"><LayoutGrid size={16} /></Link>
+          <ThemeToggle />
           <AuthSlot />
         </div>
       </div>
@@ -248,7 +280,19 @@ function ChatPane({ tab, onChange }: { tab: Tab; onChange: (m: Msg[]) => void })
     setFiles((cur) => [...cur, ...next].slice(0, 6));
   };
   const end = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   useEffect(() => { end.current?.scrollIntoView({ behavior: "smooth" }); }, [tab.messages, busy]);
+
+  /** Ask the AI with the conversation up to the newest question. */
+  const run = async (msgs: Msg[]) => {
+    onChange(msgs); setBusy(true); setErr(null);
+    const wire = msgs.map((m) => ({ role: m.role, content: m.content + ((m as Msg & { docs?: string }).docs ?? ""), images: m.images ?? [] }));
+    try {
+      const r = await chat({ data: { ai: tab.ai, messages: wire } });
+      if (r.error) setErr(r.error); else onChange([...msgs, { role: "assistant", content: r.reply, sources: r.sources }]);
+    } catch { setErr("Couldn't reach the AI. Try again."); }
+    setBusy(false);
+  };
 
   const send = async () => {
     const text = input.trim();
@@ -259,15 +303,29 @@ function ChatPane({ tab, onChange }: { tab: Tab; onChange: (m: Msg[]) => void })
     const images = files.filter((f) => f.kind === "image").map((f) => f.data);
     const docs = files.filter((f) => f.kind === "text").map((f) => `\n\n--- File: ${f.name} ---\n${f.data.slice(0, 50000)}`).join("");
     const msgs: Msg[] = [...tab.messages, { role: "user", content: text, images, files: files.map((f) => f.name)}];
-    const wire = msgs.map((m, i) => ({ role: m.role, content: m.content + (i === msgs.length - 1 ? docs : (m as Msg & { docs?: string }).docs ?? ""), images: m.images ?? [] }));
     (msgs[msgs.length - 1] as Msg & { docs?: string }).docs = docs;
-    onChange(msgs); setInput(""); setFiles([]); setBusy(true); setErr(null);
-    try {
-      const r = await chat({ data: { ai: tab.ai, messages: wire } });
-      if (r.error) setErr(r.error); else onChange([...msgs, { role: "assistant", content: r.reply, sources: r.sources }]);
-    } catch { setErr("Couldn't reach the AI. Try again."); }
-    setBusy(false);
+    setInput(""); setFiles([]);
+    await run(msgs);
   };
+
+  /** Drop the newest answer and re-ask the same question. */
+  const regenerate = async () => {
+    if (busy) return;
+    const again = withoutLastAnswer(tab.messages);
+    if (again) await run(again);
+  };
+
+  // "/" jumps to the message box; Alt+R re-asks the newest answer.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const from = e.target as HTMLElement | null;
+      const typing = !!from && (from.tagName === "INPUT" || from.tagName === "TEXTAREA" || from.isContentEditable);
+      if (e.key === "/" && !typing) { e.preventDefault(); inputRef.current?.focus(); return; }
+      if (e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === "r") { e.preventDefault(); void regenerate(); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [tab.messages, busy]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -304,6 +362,14 @@ function ChatPane({ tab, onChange }: { tab: Tab; onChange: (m: Msg[]) => void })
               )}
             </div>
           ))}
+          {!busy && withoutLastAnswer(tab.messages) && (
+            <div className="self-start">
+              <button type="button" onClick={() => void regenerate()} title="Ask again (Alt+R)"
+                className="flex items-center gap-1.5 rounded-full border bg-card px-3 py-1.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground">
+                <RefreshCw size={12} /> Regenerate
+              </button>
+            </div>
+          )}
           {busy && <div className="self-start rounded-2xl bg-muted px-4 py-2.5 text-muted-foreground">{ai.name} is thinking…</div>}
           {err && <div className="self-start text-sm text-destructive">{err}</div>}
           <div ref={end} />
@@ -323,7 +389,7 @@ function ChatPane({ tab, onChange }: { tab: Tab; onChange: (m: Msg[]) => void })
       <form onSubmit={(e) => { e.preventDefault(); send(); }} className="mx-auto mb-6 flex w-full max-w-3xl gap-2 px-4">
         <input ref={fileInput} type="file" multiple accept="image/*,.txt,.md,.csv,.json,.html,.css,.js,.ts,.tsx,.py,.xml,.yaml,.yml,.log" className="hidden" onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
         <button type="button" aria-label="Attach file" onClick={() => fileInput.current?.click()} className="rounded-full border bg-card p-3 hover:bg-accent"><Paperclip size={18} /></button>
-        <input value={input} onChange={(e) => setInput(e.target.value)} placeholder={`Message ${ai.name}…`}
+        <input ref={inputRef} title="Press / to jump here" value={input} onChange={(e) => setInput(e.target.value)} placeholder={`Message ${ai.name}…`}
           className="flex-1 rounded-full border bg-card px-5 py-3 outline-none focus:ring-2 focus:ring-ring" />
         <button disabled={busy || (!input.trim() && !files.length)} aria-label="Send" className="rounded-full bg-primary p-3 text-primary-foreground disabled:opacity-40"><Send size={18} /></button>
       </form>

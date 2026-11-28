@@ -15,6 +15,13 @@
       "when": 1795808319894,
       "tag": "0001_published_previews",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795879546369,
+      "tag": "0002_owners_can_delete_published_pages",
+      "breakpoints": true
     }
   ]
 }

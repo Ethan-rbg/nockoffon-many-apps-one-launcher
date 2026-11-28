@@ -14,3 +14,7 @@
 - [x] Make Bubble AI build complete browser apps with a persistent publishing action
 - [x] Extend working-app generation and persistent publishing to Base44 and Lovable AI
 - [x] Extend working-app generation and persistent publishing to ChatGPT
+- [x] My Apps page: list, open, copy link and remove published pages
+- [x] Regenerate the newest answer
+- [x] Keyboard shortcuts for tabs and the message box
+- [x] Light/dark theme toggle
