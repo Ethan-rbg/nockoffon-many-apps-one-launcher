@@ -22,3 +22,4 @@
 - [x] Restore the My AI Mix app link removed by an earlier publishing test
 - [x] Chrome-style tab menu with left-click access, vertical/horizontal tabs, duplicate and close commands
 - [x] Attach ZIP projects and send extracted text/code to the AI with safe size limits and skipped-file notices
+- [x] Reduce generation waiting and show answers as they arrive, preserving citations and completed app previews

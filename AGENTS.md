@@ -31,6 +31,8 @@ use the editor.
 
 ## Project rules
 
+- Stream chat replies through a typed newline-framed byte stream; render app previews only after completion so partial code cannot repeatedly execute or reload an iframe.
+
 - Read ZIP attachments with the bounded browser-safe ZIP helper; never execute archive content or include dependency folders, repository metadata, or secret files in AI context.
 
 - Keep tab menus in the shared AiTab component and tab-position operations in a browser-safe helper so horizontal and vertical layouts use identical commands.

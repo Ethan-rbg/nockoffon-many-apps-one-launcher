@@ -17,6 +17,7 @@ import { AiTab } from "@/components/ai-tab";
 import { Button } from "@/components/ui/button";
 import { tabsToKeep } from "@/lib/tab-actions";
 import { readZipAttachment, MAX_ZIP_BYTES } from "@/lib/zip-attachment";
+import { consumeChatStream } from "@/lib/chat-stream";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -296,6 +297,7 @@ function ChatPane({ tab, onChange }: { tab: Tab; onChange: (m: Msg[]) => void })
   const chat = useServerFn(sendChat);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
+  const [partial, setPartial] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const [files, setFiles] = useState<Attach[]>([]);
   const [readingFiles, setReadingFiles] = useState(false);
@@ -328,17 +330,29 @@ function ChatPane({ tab, onChange }: { tab: Tab; onChange: (m: Msg[]) => void })
   };
   const end = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  useEffect(() => { end.current?.scrollIntoView({ behavior: "smooth" }); }, [tab.messages, busy]);
+  useEffect(() => { end.current?.scrollIntoView({ behavior: partial ? "auto" : "smooth" }); }, [tab.messages, busy, partial]);
 
   /** Ask the AI with the conversation up to the newest question. */
   const run = async (msgs: Msg[]) => {
-    onChange(msgs); setBusy(true); setErr(null);
+    onChange(msgs); setBusy(true); setErr(null); setPartial("");
     const wire = msgs.map((m) => ({ role: m.role, content: m.content + ((m as Msg & { docs?: string }).docs ?? ""), images: m.images ?? [] }));
+    let draft = "";
+    let finished = false;
     try {
-      const r = await chat({ data: { ai: tab.ai, messages: wire } });
-      if (r.error) setErr(r.error); else onChange([...msgs, { role: "assistant", content: r.reply, sources: r.sources }]);
-    } catch { setErr("Couldn't reach the AI. Try again."); }
-    setBusy(false);
+      const stream = await chat({ data: { ai: tab.ai, messages: wire } });
+      await consumeChatStream(stream, (event) => {
+        if (event.type === "delta") { draft += event.text; setPartial(draft); }
+        else if (event.type === "done") {
+          finished = true;
+          onChange([...msgs, { role: "assistant", content: event.reply, sources: event.sources }]);
+          setPartial("");
+        } else setErr(event.message);
+      });
+    } catch { setErr("Couldn't finish the reply. Try again."); }
+    finally {
+      if (!finished && draft) onChange([...msgs, { role: "assistant", content: draft }]);
+      setPartial(""); setBusy(false);
+    }
   };
 
   const send = async () => {
@@ -417,7 +431,8 @@ function ChatPane({ tab, onChange }: { tab: Tab; onChange: (m: Msg[]) => void })
               </button>
             </div>
           )}
-          {busy && <div className="self-start rounded-2xl bg-muted px-4 py-2.5 text-muted-foreground">{ai.name} is thinking…</div>}
+          {busy && partial && <div aria-live="off" className="max-w-[85%] min-w-0 self-start whitespace-pre-wrap break-words rounded-2xl bg-muted px-4 py-2.5">{partial}</div>}
+          {busy && <div role="status" className="self-start rounded-2xl bg-muted px-4 py-2.5 text-muted-foreground">{partial ? `${ai.name} is writing…` : `${ai.name} is thinking…`}</div>}
           {err && <div className="self-start text-sm text-destructive">{err}</div>}
           <div ref={end} />
         </div>
