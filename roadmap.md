@@ -19,3 +19,4 @@
 - [x] Keyboard shortcuts for tabs and the message box
 - [x] Light/dark theme toggle
 - [x] Unpublish button: take a published app down from the publish dialog and My Apps
+- [x] Restore the My AI Mix app link removed by an earlier publishing test
