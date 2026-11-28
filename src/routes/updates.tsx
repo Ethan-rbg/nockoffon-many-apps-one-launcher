@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { UPDATES } from "@/lib/updates";
 
@@ -13,7 +13,12 @@ export const Route = createFileRoute("/updates")({
 });
 
 function Updates() {
-  const [pick, setPick] = useState(0);
+  const [pick, setPickRaw] = useState(0);
+  // Reopen the update the visitor last viewed (read after mount to avoid hydration mismatch).
+  useEffect(() => {
+    try { const v = localStorage.getItem("ai-mix-last-update"); const i = UPDATES.findIndex((x) => x.version === v); if (i >= 0) setPickRaw(i); } catch { /* optional */ }
+  }, []);
+  const setPick = (i: number) => { setPickRaw(i); try { localStorage.setItem("ai-mix-last-update", UPDATES[i]!.version); } catch { /* optional */ } };
   const u = UPDATES[pick]!;
   return <main className="min-h-screen bg-background text-foreground">
     <header className="flex h-12 items-center gap-4 border-b bg-chrome px-4"><Link to="/" className="font-display font-bold">AI Mix</Link><span className="text-sm text-muted-foreground">Updates</span></header>
