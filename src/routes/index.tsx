@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import React, { useState, useRef, useEffect } from "react";
 const findAi = (id: string) => AIS.find((a) => a.id === id) ?? AIS[0];
 import { useServerFn } from "@tanstack/react-start";
@@ -10,7 +10,8 @@ import { useAuthState } from "@/lib/auth-session";
 import { supabase } from "@/integrations/supabase/client";
 import { buildPreview, PREVIEWABLE, latestPreview, isPublishRequest, type Block } from "@/lib/preview";
 import { withoutLastAnswer } from "@/lib/chat-history";
-import { useTheme } from "@/lib/theme";
+import { useTheme, requestTheme } from "@/lib/theme";
+import { parseAppCommand, COMMAND_HELP, type AppCommand } from "@/lib/app-commands";
 import { PublishPreview } from "@/components/publish-preview";
 import type { Json } from "@/integrations/supabase/types";
 import { AiTab } from "@/components/ai-tab";
@@ -158,6 +159,7 @@ function Index() {
     try { localStorage.setItem("ai-mix-tab-layout", next ? "vertical" : "horizontal"); } catch { /* Storage is optional. */ }
   };
   const nextKey = useRef(1);
+  const navigate = useNavigate();
   const tab = tabs.find((t) => t.key === active);
   const { user } = useAuthState();
   const loadedFor = useRef<string | null>(null);
@@ -240,6 +242,28 @@ function Index() {
     });
     setActive(key);
   };
+  /** Carry out a chat command; returns the reply shown in the chat. */
+  const runCommand = (cmd: AppCommand): string => {
+    const name = (id: string) => AIS.find((a) => a.id === id)?.name ?? id;
+    const current = tabs.find((t) => t.key === active);
+    switch (cmd.type) {
+      case "open": setInsertAfter(null); open(cmd.ai as AiId); return `Opened a new ${name(cmd.ai)} tab.`;
+      case "switch": {
+        const found = tabs.find((t) => t.ai === cmd.ai);
+        if (found) { setActive(found.key); return `Switched to ${name(cmd.ai)}.`; }
+        open(cmd.ai as AiId); return `No ${name(cmd.ai)} tab was open, so I opened one.`;
+      }
+      case "close":
+        if (!current) return "No tab to close.";
+        if (cmd.which === "this") { close(current.key); return "Closed the tab."; }
+        closeMany(current.key, cmd.which); return cmd.which === "others" ? "Closed the other tabs." : "Closed the tabs to the right.";
+      case "duplicate": if (current) duplicate(current); return "Duplicated this tab.";
+      case "theme": requestTheme(cmd.theme); return cmd.theme === "toggle" ? "Switched the theme." : `Switched to ${cmd.theme} mode.`;
+      case "layout": if (vertical !== cmd.vertical) toggleLayout(); return `Tabs are now ${cmd.vertical ? "vertical" : "horizontal"}.`;
+      case "apps": void navigate({ to: "/apps" }); return "Opening My Apps…";
+      default: return COMMAND_HELP;
+    }
+  };
   const tabList = <div role="tablist" aria-label="AI chats" aria-orientation={vertical ? "vertical" : "horizontal"}
     className={vertical ? "flex min-h-0 flex-col gap-1 overflow-y-auto p-2" : "order-last flex w-full min-w-0 items-end gap-1 overflow-x-auto sm:order-none sm:w-auto [scrollbar-width:none]"}>
     {tabs.map((t, index) => {
@@ -278,7 +302,7 @@ function Index() {
       <div className="flex min-h-0 min-w-0 flex-1">
       {vertical && <aside aria-label="Vertical tabs" className="flex w-36 shrink-0 flex-col border-r bg-chrome sm:w-52">{tabList}</aside>}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      {tab ? <ChatPane key={tab.key} tab={tab} onChange={(m) => update(tab.key, m)} /> : (
+      {tab ? <ChatPane key={tab.key} tab={tab} onChange={(m) => update(tab.key, m)} onCommand={runCommand} /> : (
         <div className="flex flex-1 flex-col items-center justify-center gap-4">
           <p className="text-muted-foreground">No tabs open. Pick an AI:</p>
           <div className="flex flex-wrap justify-center gap-2">{AIS.map((a) => (
@@ -292,7 +316,8 @@ function Index() {
   );
 }
 
-function ChatPane({ tab, onChange }: { tab: Tab; onChange: (m: Msg[]) => void }) {
+function ChatPane({ tab, onChange, onCommand }: { tab: Tab; onChange: (m: Msg[]) => void; onCommand: (c: AppCommand) => string }) {
+  const [fullDoc, setFullDoc] = useState<string | null>(null);
   const ai = findAi(tab.ai);
   const chat = useServerFn(sendChat);
   const [input, setInput] = useState("");
@@ -361,6 +386,21 @@ function ChatPane({ tab, onChange }: { tab: Tab; onChange: (m: Msg[]) => void })
     if (!files.length && isPublishRequest(text) && generatedPreview) {
       setPublishOpen(true); setInput(""); setErr(null); return;
     }
+    const cmd = files.length ? null : parseAppCommand(text);
+    if (cmd) {
+      setInput(""); setErr(null);
+      const said: Msg = { role: "user", content: text };
+      if (cmd.type === "regenerate") { void regenerate(); return; }
+      if (cmd.type === "clear") { onChange([]); return; }
+      let reply: string;
+      if (cmd.type === "fullscreen") {
+        if (generatedPreview) { setFullDoc(generatedPreview); reply = "Opened the latest app full screen."; }
+        else reply = "There's no app preview in this chat yet. Ask me to build one first.";
+      } else reply = onCommand(cmd);
+      // Tab-changing commands unmount this chat, so only record the exchange when it stays.
+      if (!["open", "switch", "close", "apps"].includes(cmd.type)) onChange([...tab.messages, said, { role: "assistant", content: reply }]);
+      return;
+    }
     const images = files.filter((f) => f.kind === "image").map((f) => f.data);
     const docs = files.filter((f) => f.kind === "text").map((f) => `\n\n--- File: ${f.name} ---\n${f.data.slice(0, 50000)}`).join("");
     const msgs: Msg[] = [...tab.messages, { role: "user", content: text, images, files: files.map((f) => f.name)}];
@@ -390,6 +430,10 @@ function ChatPane({ tab, onChange }: { tab: Tab; onChange: (m: Msg[]) => void })
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
+      {fullDoc && <div className="fixed inset-0 z-50 flex flex-col bg-black">
+        <div className="flex justify-end p-2 text-white"><button type="button" onClick={() => setFullDoc(null)} className="flex items-center gap-1 rounded px-2 py-1 hover:bg-white/10"><Minimize2 size={14} /> Exit full screen</button></div>
+        <iframe title="Full screen app" sandbox="allow-scripts" srcDoc={fullDoc} className="w-full flex-1 bg-white" />
+      </div>}
       {generatedPreview && <div className={`flex shrink-0 items-center justify-end border-b px-4 py-2 ${["chatgpt", "bubble", "base1", "lovable"].includes(tab.ai) ? "" : "hidden"}`}>
         <PublishPreview key={generatedPreview} html={generatedPreview} open={publishOpen} onOpenChange={setPublishOpen} hideTrigger={!["chatgpt", "bubble", "base1", "lovable"].includes(tab.ai)} />
       </div>}

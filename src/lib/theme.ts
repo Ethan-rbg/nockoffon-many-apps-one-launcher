@@ -7,6 +7,8 @@ import { useEffect, useState } from "react";
 
 export type Theme = "light" | "dark";
 const KEY = "ai-mix-theme";
+const EVENT = "ai-mix-set-theme";
+export const requestTheme = (t: Theme | "toggle") => window.dispatchEvent(new CustomEvent(EVENT, { detail: t }));
 
 function read(): Theme | null {
   try {
@@ -29,6 +31,17 @@ export function useTheme() {
       return;
     }
     if (window.matchMedia?.("(prefers-color-scheme: dark)").matches) setTheme("dark");
+  }, []);
+
+  // Chat commands ("dark mode") set the theme through this event.
+  useEffect(() => {
+    const on = (e: Event) => {
+      const want = (e as CustomEvent<Theme | "toggle">).detail;
+      setTouched(true);
+      setTheme((t) => (want === "toggle" ? (t === "dark" ? "light" : "dark") : want));
+    };
+    window.addEventListener(EVENT, on);
+    return () => window.removeEventListener(EVENT, on);
   }, []);
 
   useEffect(() => {
