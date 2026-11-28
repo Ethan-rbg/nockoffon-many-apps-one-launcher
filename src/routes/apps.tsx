@@ -2,7 +2,7 @@ import { useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Copy, ExternalLink, Loader2, Moon, Sun, Trash2 } from "lucide-react";
+import { Copy, ExternalLink, GlobeOff, Loader2, Moon, Sun } from "lucide-react";
 import { toast } from "sonner";
 
 import { AccountMenu } from "@/components/account-menu";
@@ -45,7 +45,7 @@ function AppsPage() {
     const result = await remove({ data: { id } });
     if (result.error) toast.error(result.error);
     else {
-      toast.success(`${title} removed`);
+      toast.success(`${title} unpublished`);
       void queryClient.invalidateQueries({ queryKey: ["my-published-apps"] });
     }
   };
@@ -100,7 +100,7 @@ function AppsPage() {
                     try { await navigator.clipboard.writeText(url); toast.success("Link copied"); }
                     catch { toast.error("Couldn't copy the link."); }
                   }}><Copy size={14} /> Copy link</Button>
-                  <RemoveButton onRemove={() => drop(row.id, row.title)} />
+                  <UnpublishButton onUnpublish={() => drop(row.id, row.title)} />
                 </div>
               </li>
             ))}
@@ -111,16 +111,16 @@ function AppsPage() {
   );
 }
 
-/** Removing a page is permanent, so it takes a second click to confirm. */
-function RemoveButton({ onRemove }: { onRemove: () => void }) {
+/** Taking a page down is permanent, so it takes a second click to confirm. */
+function UnpublishButton({ onUnpublish }: { onUnpublish: () => void }) {
   const [confirming, setConfirming] = useState(false);
   if (confirming) {
     return (
       <span className="flex items-center gap-1">
-        <Button size="sm" variant="destructive" onClick={() => { setConfirming(false); onRemove(); }}>Confirm</Button>
+        <Button size="sm" variant="destructive" onClick={() => { setConfirming(false); onUnpublish(); }}>Confirm</Button>
         <Button size="sm" variant="ghost" onClick={() => setConfirming(false)}>Keep</Button>
       </span>
     );
   }
-  return <Button size="sm" variant="ghost" onClick={() => setConfirming(true)}><Trash2 size={14} /> Remove</Button>;
+  return <Button size="sm" variant="ghost" onClick={() => setConfirming(true)}><GlobeOff size={14} /> Unpublish</Button>;
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { latestPreview, isPublishRequest } from "@/lib/preview";
-import { publishSchema } from "@/lib/publish-schema";
+import { publishSchema, previewIdSchema } from "@/lib/publish-schema";
 
 describe("Preview publishing", () => {
   it("publishes the preview above rather than chat messages or user code", () => {
@@ -23,5 +23,10 @@ describe("Preview publishing", () => {
     expect(publishSchema.safeParse({ title: "Game", html: "<button>Play</button>" }).success).toBe(true);
     expect(publishSchema.safeParse({ title: "", html: "<button>Play</button>" }).success).toBe(false);
     expect(publishSchema.safeParse({ title: "Game", html: "" }).success).toBe(false);
+  });
+  it("only takes down a page with a real page id", () => {
+    expect(previewIdSchema.safeParse({ id: "00000000-0000-4000-8000-000000000000" }).success).toBe(true);
+    expect(previewIdSchema.safeParse({ id: "not-a-uuid" }).success).toBe(false);
+    expect(previewIdSchema.safeParse({ id: "" }).success).toBe(false);
   });
 });

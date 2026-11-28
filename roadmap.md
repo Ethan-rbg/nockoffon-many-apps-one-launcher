@@ -18,3 +18,4 @@
 - [x] Regenerate the newest answer
 - [x] Keyboard shortcuts for tabs and the message box
 - [x] Light/dark theme toggle
+- [x] Unpublish button: take a published app down from the publish dialog and My Apps
