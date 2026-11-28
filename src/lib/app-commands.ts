@@ -49,3 +49,28 @@ export function parseAppCommand(raw: string): AppCommand | null {
 }
 
 export const COMMAND_HELP = "You can tell me to control AI Mix:\n- **open Gemini** (or any AI) / **switch to Copilot**\n- **close tab**, **close other tabs**, **close tabs to the right**, **duplicate tab**\n- **dark mode** / **light mode**\n- **vertical tabs** / **horizontal tabs**\n- **full screen** (latest app preview)\n- **publish this app**, **show my apps**\n- **regenerate**, **clear chat**";
+
+const AI_IDS = ["chatgpt", "gemini", "alexa", "base1", "copilot", "lovable", "bubble"];
+const ACTION_RE = /\[\[action:(\{[^\]\n]*\})\]\]\s*/g;
+/** Validate one action the AI asked for; anything unknown is dropped. */
+function toCommand(v: unknown): AppCommand | null {
+  if (!v || typeof v !== "object") return null;
+  const o = v as Record<string, unknown>;
+  switch (o["type"]) {
+    case "open": case "switch": return typeof o["ai"] === "string" && AI_IDS.includes(o["ai"]) ? { type: o["type"], ai: o["ai"] } : null;
+    case "close": return ["this", "others", "right"].includes(String(o["which"])) ? { type: "close", which: o["which"] as "this" } : { type: "close", which: "this" };
+    case "theme": return ["light", "dark", "toggle"].includes(String(o["theme"])) ? { type: "theme", theme: o["theme"] as "dark" } : null;
+    case "layout": return typeof o["vertical"] === "boolean" ? { type: "layout", vertical: o["vertical"] } : null;
+    case "duplicate": case "apps": case "fullscreen": case "regenerate": case "clear": return { type: o["type"] };
+    default: return null;
+  }
+}
+/** Pull [[action:{...}]] markers out of an AI reply. */
+export function extractActions(reply: string): { text: string; actions: AppCommand[] } {
+  const actions: AppCommand[] = [];
+  const text = reply.replace(ACTION_RE, (_, json: string) => {
+    try { const c = toCommand(JSON.parse(json)); if (c) actions.push(c); } catch { /* ignore bad marker */ }
+    return "";
+  });
+  return { text: text.replace(/\[\[action:[^\]\n]*$/, "").trim(), actions: actions.slice(0, 5) };
+}

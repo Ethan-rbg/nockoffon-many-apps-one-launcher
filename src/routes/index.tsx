@@ -11,7 +11,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { buildPreview, PREVIEWABLE, latestPreview, isPublishRequest, type Block } from "@/lib/preview";
 import { withoutLastAnswer } from "@/lib/chat-history";
 import { useTheme, requestTheme } from "@/lib/theme";
-import { parseAppCommand, COMMAND_HELP, type AppCommand } from "@/lib/app-commands";
+import { parseAppCommand, COMMAND_HELP, extractActions, type AppCommand } from "@/lib/app-commands";
 import { PublishPreview } from "@/components/publish-preview";
 import type { Json } from "@/integrations/supabase/types";
 import { AiTab } from "@/components/ai-tab";
@@ -366,16 +366,22 @@ function ChatPane({ tab, onChange, onCommand }: { tab: Tab; onChange: (m: Msg[])
     try {
       const stream = await chat({ data: { ai: tab.ai, messages: wire } });
       await consumeChatStream(stream, (event) => {
-        if (event.type === "delta") { draft += event.text; setPartial(draft); }
+        if (event.type === "delta") { draft += event.text; setPartial(extractActions(draft).text); }
         else if (event.type === "done") {
           finished = true;
-          onChange([...msgs, { role: "assistant", content: event.reply, sources: event.sources }]);
+          const { text, actions } = extractActions(event.reply);
+          const next: Msg[] = [...msgs, { role: "assistant", content: text || "Done.", sources: event.sources }];
           setPartial("");
+          if (actions.some((a) => a.type === "clear")) onChange([]); else onChange(next);
+          for (const a of actions) {
+            if (a.type === "fullscreen") { const doc = latestPreview(next); if (doc) setFullDoc(doc); }
+            else if (a.type !== "clear" && a.type !== "regenerate" && a.type !== "help") onCommand(a);
+          }
         } else setErr(event.message);
       });
     } catch { setErr("Couldn't finish the reply. Try again."); }
     finally {
-      if (!finished && draft) onChange([...msgs, { role: "assistant", content: draft }]);
+      if (!finished && draft) onChange([...msgs, { role: "assistant", content: extractActions(draft).text }]);
       setPartial(""); setBusy(false);
     }
   };

@@ -45,4 +45,4 @@ use the editor.
   (`useAuthState`, `signOut`). Components must not register their own
   `onAuthStateChange` listener: one subscription keeps every reader in sync and
   avoids duplicate work on each mount.
-- Parse app-control chat commands with the pure helper in src/lib/app-commands.ts before calling the AI, so commands act instantly and normal questions still reach the model.
+- App control: short commands use the pure parser in src/lib/app-commands.ts instantly; any other wording goes to the AI, which emits validated [[action:{...}]] markers that the client strips and runs (allow-listed only, so a reply can never trigger arbitrary behaviour).

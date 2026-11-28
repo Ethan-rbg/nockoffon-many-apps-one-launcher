@@ -19,3 +19,16 @@ describe("parseAppCommand", () => {
     expect(parseAppCommand("make a tetris game")).toBeNull();
   });
 });
+
+import { extractActions } from "@/lib/app-commands";
+describe("extractActions", () => {
+  it("reads valid actions and strips markers", () => {
+    const r = extractActions('Sure! [[action:{"type":"open","ai":"gemini"}]] [[action:{"type":"theme","theme":"dark"}]]');
+    expect(r.text).toBe("Sure!");
+    expect(r.actions).toEqual([{ type: "open", ai: "gemini" }, { type: "theme", theme: "dark" }]);
+  });
+  it("drops unknown or malformed actions", () => {
+    expect(extractActions('ok [[action:{"type":"hack"}]] [[action:{bad}]]').actions).toEqual([]);
+    expect(extractActions('ok [[action:{"type":"open","ai":"evil"}]]').actions).toEqual([]);
+  });
+});
