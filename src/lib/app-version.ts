@@ -8,10 +8,11 @@ export const isAppVersion = (value: unknown): value is string =>
 /** Cumulative capabilities; the same policy is used by the UI and chat server. */
 export function versionFeatures(value: unknown) {
   const version = isAppVersion(value) ? value : LATEST_VERSION;
-  const minor = Number(version.split(".")[1]);
+  const minor = version.startsWith("1.") ? Number(version.split(".")[1]) : -1;
   return {
     version,
     latest: version === LATEST_VERSION,
+    earlyCrash: version === "0.1",
     ais: minor >= 6
       ? ["chatgpt", "gemini", "alexa", "base1", "copilot", "lovable", "bubble"]
       : ["chatgpt", "gemini", "alexa", "base1"],

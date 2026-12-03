@@ -4,6 +4,7 @@ import { UPDATES } from "@/lib/updates";
 import { Button } from "@/components/ui/button";
 import { isAppVersion, LATEST_VERSION } from "@/lib/app-version";
 import { useAppVersion } from "@/lib/use-app-version";
+import originalCrash from "@/assets/original-crash.asset.json";
 
 export const Route = createFileRoute("/updates")({
   head: () => ({ meta: [
@@ -48,6 +49,10 @@ function Updates() {
         <div className="rounded-lg border border-primary/40 bg-primary/5 p-4"><div className="text-xs font-semibold uppercase text-primary">After</div><p className="mt-1 text-sm">{u.summary}</p></div>
       </div>}
       <ul className="mt-6 list-disc space-y-2 pl-5">{u.changes.map((c) => <li key={c}>{c}</li>)}</ul>
+      {u.screenshot && <figure className="mt-6">
+        <img src={originalCrash.url} alt="Original AI Mix error screen: This page didn't load, with Try again and Go home buttons." className="h-auto w-full rounded-lg border" />
+        <figcaption className="mt-2 text-xs text-muted-foreground">Your original screenshot from early development. v0.1 is a history label, not an archived release number.</figcaption>
+      </figure>}
       <p className="mt-6 text-xs text-muted-foreground">Historical versions are recreations using today’s AI models, not archived releases.</p>
       <Button asChild className="mt-6"><Link to="/" search={{ v: u.version }}>Open AI Mix v{u.version}</Link></Button>
       <div className="mt-4 flex gap-2">

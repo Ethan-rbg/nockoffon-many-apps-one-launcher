@@ -28,3 +28,4 @@
 - [x] Updates page with version history
 - [x] Make selected updates open a working historical AI Mix experience, remember selection, and isolate historical chats from current account saves
 - [x] Verify historical feature availability, real chats with all four original AIs, working v1.5 preview, all 13 versions, reopening and return to latest; signed-in save isolation remains unverified (test-account approval cancelled; user is testing)
+- [x] Extend history to the earliest repeated-crash stage with the provided screenshot and a safe recreation; verified retry, reopening, desktop/mobile and returning to the working app

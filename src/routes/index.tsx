@@ -21,6 +21,7 @@ import { readZipAttachment, MAX_ZIP_BYTES } from "@/lib/zip-attachment";
 import { consumeChatStream } from "@/lib/chat-stream";
 import { versionFeatures, isAppVersion, LATEST_VERSION, commandAvailable, type VersionFeatures } from "@/lib/app-version";
 import { useAppVersion } from "@/lib/use-app-version";
+import { EarlyVersion } from "@/components/early-version";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -154,6 +155,7 @@ function Index() {
   const { version, ready } = useAppVersion(v);
   const { user } = useAuthState();
   if (!ready) return <div role="status" className="grid h-screen place-content-center bg-background text-muted-foreground">Opening AI Mix…</div>;
+  if (versionFeatures(version).earlyCrash) return <EarlyVersion />;
   return <Workspace key={`${version}:${user?.id ?? "guest"}`} features={versionFeatures(version)} />;
 }
 function Workspace({ features }: { features: VersionFeatures }) {

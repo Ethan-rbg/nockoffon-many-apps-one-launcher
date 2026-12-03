@@ -2,6 +2,11 @@ import { describe, expect, it } from "vitest";
 import { commandAvailable, isAppVersion, versionFeatures } from "@/lib/app-version";
 
 describe("working historical versions", () => {
+  it("v0.1 safely represents the repeated-crash stage without later features", () => {
+    expect(isAppVersion("0.1")).toBe(true);
+    expect(versionFeatures("0.1")).toMatchObject({ earlyCrash: true, internet: false, accounts: false, attachments: false, previews: false, commands: false });
+    expect(versionFeatures("1.0").earlyCrash).toBe(false);
+  });
   it("v1.0 offers the original four AIs without Internet access", () => {
     const original = versionFeatures("1.0");
     expect(original.ais).toEqual(["chatgpt", "gemini", "alexa", "base1"]);

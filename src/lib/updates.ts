@@ -1,5 +1,5 @@
 // Project history shown on /updates, newest first.
-export type Update = { version: string; title: string; summary: string; changes: string[]; before?: string };
+export type Update = { version: string; title: string; summary: string; changes: string[]; before?: string; screenshot?: boolean };
 export const UPDATES: Update[] = [
   { version: "1.12", title: "Talk to control the app", summary: "Ask in any words and the AI opens tabs, switches themes and more.", changes: ["Commands like \"open Gemini\" or \"dark mode\" work instantly", "Any other wording works too: the AI understands and acts", "Updates page showing how AI Mix grew"], before: "You could only control tabs and settings by clicking." },
   { version: "1.11", title: "Live replies", summary: "Answers appear word by word instead of after a long wait.", changes: ["First words show in seconds", "App previews appear once the code is finished"], before: "You waited for the whole answer, sometimes over two minutes." },
@@ -14,4 +14,5 @@ export const UPDATES: Update[] = [
   { version: "1.2", title: "Sources, files & code", summary: "Clickable citations, attachments and copyable code.", changes: ["Numbered source links", "Image and text attachments", "Code boxes with Copy"] },
   { version: "1.1", title: "Internet access", summary: "The AIs can look things up online.", changes: ["Current news, weather and sports"], before: "The AIs couldn't look anything up online." },
   { version: "1.0", title: "AI Mix launches", summary: "Many AIs in one browser-style window.", changes: ["ChatGPT, Gemini, Alexa and Base44 tabs", "Open, switch and close tabs like a browser", "Fixed a crash when adding tabs"] },
+  { version: "0.1", title: "The repeated-crash days", summary: "Opening tabs or sending messages kept showing “This page didn’t load”.", changes: ["The first ChatGPT, Gemini, Alexa and Base1 tabs", "Opening or switching tabs and sending messages could crash the page", "Early attempts did not solve the problem in your browser", "The automatic scroll step was corrected, and opening and closing tabs worked again"], before: "“When I do anything it crashes!!” — your feedback during early development.", screenshot: true },
 ];
