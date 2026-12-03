@@ -26,5 +26,5 @@
 - [x] Chat commands that control the app (open/switch/close tabs, theme, layout, My Apps, full screen, regenerate)
 - [x] Control the app in any wording via AI action markers
 - [x] Updates page with version history
-- [ ] Make selected updates open a working historical AI Mix experience, remember selection, and preserve current chats
-- [ ] Verify historical feature availability, chatting, switching versions and returning to latest
+- [x] Make selected updates open a working historical AI Mix experience, remember selection, and isolate historical chats from current account saves
+- [x] Verify historical feature availability, real chats with all four original AIs, working v1.5 preview, all 13 versions, reopening and return to latest; signed-in save isolation remains unverified (test-account approval cancelled; user is testing)
