@@ -19,22 +19,24 @@ function read(): Theme | null {
   }
 }
 
-export function useTheme() {
+export function useTheme(enabled = true) {
   const [theme, setTheme] = useState<Theme>("light");
   const [touched, setTouched] = useState(false);
 
   // Start from the saved choice, otherwise the device's own preference.
   useEffect(() => {
+    if (!enabled) return;
     const stored = read();
     if (stored) {
       setTheme(stored);
       return;
     }
     if (window.matchMedia?.("(prefers-color-scheme: dark)").matches) setTheme("dark");
-  }, []);
+  }, [enabled]);
 
   // Chat commands ("dark mode") set the theme through this event.
   useEffect(() => {
+    if (!enabled) return;
     const on = (e: Event) => {
       const want = (e as CustomEvent<Theme | "toggle">).detail;
       setTouched(true);
@@ -42,19 +44,19 @@ export function useTheme() {
     };
     window.addEventListener(EVENT, on);
     return () => window.removeEventListener(EVENT, on);
-  }, []);
+  }, [enabled]);
 
   useEffect(() => {
-    document.documentElement.classList.toggle("dark", theme === "dark");
+    document.documentElement.classList.toggle("dark", enabled && theme === "dark");
     // Only persist a choice the person actually made, never the initial default.
-    if (touched) {
+    if (enabled && touched) {
       try {
         localStorage.setItem(KEY, theme);
       } catch {
         /* storage unavailable: the choice still applies for this visit */
       }
     }
-  }, [theme, touched]);
+  }, [theme, touched, enabled]);
 
   return {
     theme,

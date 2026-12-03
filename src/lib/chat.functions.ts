@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { streamChatCompletion, streamResponse, GatewayError } from "@lovable.dev/ai-gateway";
 import type { ChatStreamEvent } from "./chat-stream";
+import { isAppVersion, versionFeatures } from "./app-version";
 
 type Msg = { role: "user" | "assistant"; content: string; images?: string[] };
 type Source = { title: string; url: string };
@@ -27,7 +28,7 @@ function dedupe(list: Source[]): Source[] {
     .filter((s) => s.url.startsWith("http") && !seen.has(s.url) && seen.add(s.url))
     .slice(0, 8);
 }
-type Input = { ai: string; messages: Msg[] };
+type Input = { ai: string; messages: Msg[]; version?: string };
 
 const APP_BUILDER =
   "When asked to make an app, site or game, build a complete working browser app immediately as one self-contained html code block with inline CSS and JS, not just a plan or a mockup. Implement the requested interactions. When asked to change an app, return its full updated HTML, not fragments. Users can publish the generated app with AI Mix's Publish button to get a hosted shareable page. Never claim that app generation alone has published it. Be honest that server-backed features, real AI calls, shared databases and account sign-in require separate integrations; do not fake those as working services.";
@@ -46,14 +47,17 @@ const PERSONAS: Record<string, string> = {
 
 export const sendChat = createServerFn({ method: "POST" })
   .validator((d: Input) => {
-    if (!PERSONAS[d.ai]) throw new Error("Unsupported AI");
+    if (d.version !== undefined && !isAppVersion(d.version)) throw new Error("Unsupported version");
+    const features = versionFeatures(d.version);
+    if (!PERSONAS[d.ai] || !features.ais.includes(d.ai)) throw new Error("Unsupported AI in this version");
     if (!Array.isArray(d.messages) || d.messages.length > 50) throw new Error("Bad messages");
     return {
       ai: d.ai,
+      version: features.version,
       messages: d.messages.map((m) => ({
         role: m.role === "assistant" ? ("assistant" as const) : ("user" as const),
         content: String(m.content).slice(0, 60000),
-        images: (m.images ?? [])
+        images: (features.attachments ? m.images ?? [] : [])
           .filter(
             (u) =>
               typeof u === "string" &&
@@ -65,9 +69,27 @@ export const sendChat = createServerFn({ method: "POST" })
     };
   })
   .handler(async ({ data }) => {
-    const system =
+    const features = versionFeatures(data.version);
+    const currentSystem =
       PERSONAS[data.ai] +
       ` You are running inside AI Mix, not connected to the real provider's app builder or hosting account. Generated web previews have a Publish button that lets signed-in users publish the preview as a public shareable page in AI Mix. When asked about publishing, direct users to that button; do not ask for hosting accounts, claim you cannot create a shareable page, invent a live URL, or claim publishing is complete. Publishing a preview does not connect real AI calls, account sign-in or databases in generated code. You can search the internet for current information; today is ${new Date().toDateString()}. When writing code, put it in fenced markdown code blocks with a language tag; when asked for a web page, game or visual demo, write it as one complete self-contained html code block (inline CSS and JS) so it can be previewed; for React, write a single jsx block defining a component named App. When you use web info, cite sources inline as markdown links [site](url). For questions that don't need current information (math, logic, science, history, coding, writing, explanations, advice), answer accurately from your own knowledge without searching. Check necessary facts and calculations internally, then give the answer directly. Keep replies concise unless the user asks for detail. For apps, implement the requested features with compact, complete working code; avoid long preambles, repeated explanations, unnecessary comments and unrequested extra features. Keep your persona's tone. You can also control the AI Mix app itself. When the user asks, in any wording or language, to change the app (open/switch/close tabs, duplicate a tab, theme, tab layout, show their published apps, full-screen the latest preview, regenerate, clear the chat), reply with one short confirmation sentence and add one marker per action on its own line, exactly like [[action:{\"type\":\"open\",\"ai\":\"gemini\"}]]. Allowed: {type:'open'|'switch', ai:'chatgpt'|'gemini'|'alexa'|'base1'|'copilot'|'lovable'|'bubble'} (base1 is Base44), {type:'close', which:'this'|'others'|'right'}, {type:'duplicate'}, {type:'theme', theme:'light'|'dark'|'toggle'}, {type:'layout', vertical:true|false}, {type:'apps'}, {type:'fullscreen'}, {type:'regenerate'}, {type:'clear'}. Never use markers unless the user asked to change the app. For publishing, tell them to use the Publish button.`;
+    const originalPersona = data.ai === "base1"
+      ? "You are a Base1-inspired app builder in AI Mix. Help users write complete browser apps."
+      : `You are the ${data.ai} assistant persona inside AI Mix, not a direct connection to the official service. Be helpful and concise.`;
+    const historicalSystem = [
+      originalPersona,
+      `This is a recreation of AI Mix v${features.version} using current models.`,
+      features.internet
+        ? `You can search the Internet for current information. Today is ${new Date().toDateString()}.`
+        : "Internet access is disabled in this version. Never claim to search, browse or check live information. Answer from your knowledge and state that current facts cannot be verified when relevant.",
+      features.sources ? "Cite web information with clickable markdown source links." : "Give plain text answers without a separate citation list.",
+      features.code ? "Put code in fenced markdown blocks with a language tag." : "Return plain text, including code when asked.",
+      features.previews ? "For apps, games and web demos, return one complete self-contained html code block with inline CSS and JS for the live preview." : "There is no live preview in this version; you can still provide complete code when asked.",
+      features.publishing ? APP_BUILDER : "Publishing is not available in this version. Do not offer a Publish button or claim to host an app.",
+      features.offlineReasoning ? "For stable questions, answer accurately from your knowledge without searching. Check facts and calculations internally." : "Answer clearly from your knowledge unless a web lookup is needed.",
+      "App-control commands are not available in this version. Do not emit action markers or claim to change tabs or settings. Real AI calls, accounts and databases in generated apps require separate integrations.",
+    ].join(" ");
+    const system = features.latest ? currentSystem : historicalSystem;
     const abort = new AbortController();
     const encoder = new TextEncoder();
     return new ReadableStream<Uint8Array>({
@@ -100,7 +122,7 @@ export const sendChat = createServerFn({ method: "POST" })
                       : { role: m.role, content: m.content },
                   ),
                 ],
-                tools: [{ type: "google_search" }],
+                tools: features.internet ? [{ type: "google_search" }] : [],
                 reasoning_effort: "low",
               },
               { signal: abort.signal },
@@ -137,7 +159,7 @@ export const sendChat = createServerFn({ method: "POST" })
                       }
                     : { role: "assistant" as const, content: m.content },
                 ),
-                tools: [{ type: "web_search" }],
+                tools: features.internet ? [{ type: "web_search" }] : [],
                 reasoning: { effort: "low" },
                 text: { verbosity: "low" },
               },
@@ -170,7 +192,7 @@ export const sendChat = createServerFn({ method: "POST" })
             if (!completed) throw new Error("Reply was interrupted");
           }
           if (!reply.trim()) throw new Error("Empty AI reply");
-          emit({ type: "done", reply, sources: dedupe([...sources, ...linksIn(reply)]) });
+          emit({ type: "done", reply, sources: features.sources ? dedupe([...sources, ...linksIn(reply)]) : [] });
         } catch (e) {
           if (!abort.signal.aborted) {
             console.error(e);

@@ -19,6 +19,8 @@ import { Button } from "@/components/ui/button";
 import { tabsToKeep } from "@/lib/tab-actions";
 import { readZipAttachment, MAX_ZIP_BYTES } from "@/lib/zip-attachment";
 import { consumeChatStream } from "@/lib/chat-stream";
+import { versionFeatures, isAppVersion, LATEST_VERSION, commandAvailable, type VersionFeatures } from "@/lib/app-version";
+import { useAppVersion } from "@/lib/use-app-version";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -31,6 +33,7 @@ export const Route = createFileRoute("/")({
       { name: "twitter:card", content: "summary" },
     ],
   }),
+  validateSearch: (search: Record<string, unknown>): { v?: string } => isAppVersion(search["v"]) ? { v: search["v"] } : {},
   component: Index,
 });
 
@@ -51,7 +54,7 @@ const readAs = (f: File, how: "url" | "text") => new Promise<string>((res, rej) 
 const host = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return u; } };
 
 
-function CodeBlock({ lang, code, preview }: { lang: string; code: string; preview: string | null }) {
+function CodeBlock({ lang, code, preview, features }: { lang: string; code: string; preview: string | null; features: VersionFeatures }) {
   const [copied, setCopied] = useState(false);
   const web = !!preview && (PREVIEWABLE.test(lang) || /^\s*</.test(code));
   const [show, setShow] = useState(web);
@@ -70,7 +73,7 @@ function CodeBlock({ lang, code, preview }: { lang: string; code: string; previe
             ))}
           </span>
         )}
-        {web && <PublishPreview html={doc} />}
+        {web && features.publishing && <PublishPreview html={doc} />}
         {web && show && <button type="button" onClick={() => setFull(true)} className="flex items-center gap-1 hover:opacity-100"><Maximize2 size={12} /> Full screen</button>}
         <button type="button" onClick={() => { navigator.clipboard.writeText(code); setCopied(true); setTimeout(() => setCopied(false), 1500); }} className="flex items-center gap-1 hover:opacity-100">
           {copied ? <><Check size={12} /> Copied</> : <><Copy size={12} /> Copy</>}
@@ -92,16 +95,17 @@ function CodeBlock({ lang, code, preview }: { lang: string; code: string; previe
   );
 }
 
-function RichText({ text }: { text: string }) {
+function RichText({ text, features }: { text: string; features: VersionFeatures }) {
+  if (!features.code) return <>{text}</>;
   const parts = text.split(/```([\w+-]*)\n?([\s\S]*?)(?:```|$)/g);
   const out: React.ReactNode[] = [];
   const blocks: Block[] = [];
   for (let i = 1; i + 1 < parts.length; i += 3) blocks.push({ lang: parts[i] ?? "", code: (parts[i + 1] ?? "").replace(/\n$/, "") });
-  const preview = buildPreview(blocks);
+  const preview = features.previews ? buildPreview(blocks) : null;
   const firstWeb = blocks.findIndex((b) => PREVIEWABLE.test(b.lang) || /^\s*</.test(b.code));
   for (let i = 0; i < parts.length; i += 3) {
-    if (parts[i]) out.push(<Inline key={`t${i}`} text={parts[i]!} />);
-    if (i + 2 < parts.length) out.push(<CodeBlock key={`c${i}`} lang={parts[i + 1] ?? ""} code={(parts[i + 2] ?? "").replace(/\n$/, "")} preview={(i - 0) / 3 === firstWeb ? preview : null} />);
+    if (parts[i]) out.push(<Inline key={`t${i}`} text={parts[i] ?? ""} />);
+    if (i + 2 < parts.length) out.push(<CodeBlock features={features} key={`c${i}`} lang={parts[i + 1] ?? ""} code={(parts[i + 2] ?? "").replace(/\n$/, "")} preview={(i - 0) / 3 === firstWeb ? preview : null} />);
   }
   return <>{out}</>;
 }
@@ -134,8 +138,7 @@ function AuthSlot() {
 }
 
 /** Light/dark switch for the whole app. */
-function ThemeToggle() {
-  const { theme, toggle } = useTheme();
+function ThemeToggle({ theme, toggle }: { theme: string; toggle: () => void }) {
   return (
     <button type="button" onClick={toggle} aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
       title={theme === "dark" ? "Light mode" : "Dark mode"} className="rounded-full p-2 text-muted-foreground hover:bg-background/60 hover:text-foreground">
@@ -144,29 +147,62 @@ function ThemeToggle() {
   );
 }
 
+// Kept only for this visit; historical chats never replace the latest account save.
+const workspaces = new Map<string, { tabs: Tab[]; active: number }>();
 function Index() {
-  const [tabs, setTabs] = useState<Tab[]>([{ key: 0, ai: "chatgpt", messages: [] }]);
-  const [active, setActive] = useState(0);
+  const { v } = Route.useSearch();
+  const { version, ready } = useAppVersion(v);
+  const { user } = useAuthState();
+  if (!ready) return <div role="status" className="grid h-screen place-content-center bg-background text-muted-foreground">Opening AI Mix…</div>;
+  return <Workspace key={`${version}:${user?.id ?? "guest"}`} features={versionFeatures(version)} />;
+}
+function Workspace({ features }: { features: VersionFeatures }) {
+  const { user } = useAuthState();
+  const { theme, toggle } = useTheme(features.theme);
+  const workspaceKey = `${user?.id ?? "guest"}:${features.version}`;
+  const cached = workspaces.get(workspaceKey);
+  const [tabs, setTabs] = useState<Tab[]>(cached?.tabs ?? [{ key: 0, ai: "chatgpt", messages: [] }]);
+  const [active, setActive] = useState(cached?.active ?? 0);
   const [picker, setPicker] = useState(false);
   const [vertical, setVertical] = useState(false);
   const [insertAfter, setInsertAfter] = useState<number | null>(null);
   useEffect(() => {
-    try { setVertical(localStorage.getItem("ai-mix-tab-layout") === "vertical"); } catch { /* Storage is optional. */ }
+    try { setVertical(features.tabMenus && localStorage.getItem("ai-mix-tab-layout") === "vertical"); } catch { /* Storage is optional. */ }
   }, []);
   const toggleLayout = () => {
     const next = !vertical;
     setVertical(next);
     try { localStorage.setItem("ai-mix-tab-layout", next ? "vertical" : "horizontal"); } catch { /* Storage is optional. */ }
   };
-  const nextKey = useRef(1);
+  const nextKey = useRef(Math.max(0, ...(cached?.tabs ?? []).map((t) => t.key)) + 1);
   const navigate = useNavigate();
   const tab = tabs.find((t) => t.key === active);
-  const { user } = useAuthState();
   const loadedFor = useRef<string | null>(null);
 
-  // Restore saved tabs when someone signs in.
+  const availableAis = AIS.filter((a) => features.ais.includes(a.id));
+  const displayAi = (id: string) => {
+    const ai = findAi(id);
+    return id === "base1" && !features.publishing ? { ...ai, name: "Base1" } : ai;
+  };
+  useEffect(() => { workspaces.set(workspaceKey, { tabs, active }); }, [workspaceKey, tabs, active]);
+
+  // Historical saves are device-local and isolated from current account chats.
   useEffect(() => {
-    if (!user) { loadedFor.current = null; return; }
+    if (!user || !features.accounts) { loadedFor.current = null; return; }
+    if (!features.latest) {
+      try {
+        const raw = localStorage.getItem(`ai-mix-history:${workspaceKey}`);
+        const saved = raw ? JSON.parse(raw) as { tabs?: Tab[]; active?: number } : null;
+        const allowed = saved?.tabs?.filter((t) => features.ais.includes(t.ai));
+        if (allowed?.length) {
+          setTabs(allowed);
+          setActive(allowed.some((t) => t.key === saved?.active) ? saved?.active ?? allowed[0]?.key ?? 0 : allowed[0]?.key ?? 0);
+          nextKey.current = Math.max(...allowed.map((t) => t.key)) + 1;
+        }
+      } catch { /* Optional isolated storage. */ }
+      loadedFor.current = user.id;
+      return;
+    }
     let cancelled = false;
     void supabase.from("chat_state").select("tabs, active").eq("user_id", user.id).maybeSingle().then(({ data, error }) => {
       if (cancelled) return;
@@ -174,7 +210,7 @@ function Index() {
       const saved = (data?.tabs ?? []) as unknown as Tab[];
       if (Array.isArray(saved) && saved.length) {
         setTabs(saved);
-        setActive(saved.some((t) => t.key === data!.active) ? data!.active : saved[0]!.key);
+        setActive(saved.some((t) => t.key === data?.active) ? data?.active ?? 0 : saved[0]?.key ?? 0);
         nextKey.current = Math.max(...saved.map((t) => t.key)) + 1;
       }
       loadedFor.current = user.id;
@@ -184,7 +220,11 @@ function Index() {
 
   // Save tabs (debounced) while signed in.
   useEffect(() => {
-    if (!user || loadedFor.current !== user.id) return;
+    if (!user || !features.accounts || loadedFor.current !== user.id) return;
+    if (!features.latest) {
+      try { localStorage.setItem(`ai-mix-history:${workspaceKey}`, JSON.stringify({ tabs, active })); } catch { /* Storage is optional. */ }
+      return;
+    }
     const id = setTimeout(() => {
       void supabase.from("chat_state").upsert({ user_id: user.id, tabs: tabs as unknown as Json, active, updated_at: new Date().toISOString() })
         .then(({ error }) => { if (error) console.error("Couldn't save chats", error); });
@@ -195,6 +235,7 @@ function Index() {
   // Browser-style keys: Alt+N new tab, Alt+W close tab, Alt+1-9 jump to a tab.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (!features.shortcuts) return;
       if (!e.altKey || e.ctrlKey || e.metaKey) return;
       if (/^[1-9]$/.test(e.key)) {
         const next = tabs[Number(e.key) - 1];
@@ -210,6 +251,7 @@ function Index() {
   }, [tabs, active]);
 
   const open = (ai: AiId) => {
+    if (!features.ais.includes(ai)) return;
     const key = nextKey.current++;
     setTabs((t) => {
       const index = insertAfter === null ? -1 : t.findIndex((x) => x.key === insertAfter);
@@ -244,6 +286,7 @@ function Index() {
   };
   /** Carry out a chat command; returns the reply shown in the chat. */
   const runCommand = (cmd: AppCommand): string => {
+    if (!commandAvailable(cmd, features)) return "That action is not available in this version.";
     const name = (id: string) => AIS.find((a) => a.id === id)?.name ?? id;
     const current = tabs.find((t) => t.key === active);
     switch (cmd.type) {
@@ -267,8 +310,8 @@ function Index() {
   const tabList = <div role="tablist" aria-label="AI chats" aria-orientation={vertical ? "vertical" : "horizontal"}
     className={vertical ? "flex min-h-0 flex-col gap-1 overflow-y-auto p-2" : "order-last flex w-full min-w-0 items-end gap-1 overflow-x-auto sm:order-none sm:w-auto [scrollbar-width:none]"}>
     {tabs.map((t, index) => {
-      const ai = findAi(t.ai);
-      return <AiTab key={t.key} name={ai.name} dot={ai.dot} active={t.key === active} vertical={vertical}
+      const ai = displayAi(t.ai);
+      return <AiTab menus={features.tabMenus} key={t.key} name={ai.name} dot={ai.dot} active={t.key === active} vertical={vertical}
         canCloseOthers={tabs.length > 1} canCloseRight={index < tabs.length - 1}
         onSelect={() => setActive(t.key)} onClose={() => close(t.key)} onToggleLayout={toggleLayout}
         onNew={() => { setInsertAfter(t.key); setPicker(true); }} onDuplicate={() => duplicate(t)}
@@ -285,30 +328,35 @@ function Index() {
           <Button variant="ghost" size="icon" aria-label="New tab" title="New tab (Alt+N)" onClick={() => { setInsertAfter(null); setPicker((p) => !p); }} className="h-8 w-8 rounded-full"><Plus size={16} /></Button>
           {picker && (
             <div className="absolute left-0 top-9 z-10 w-48 rounded-lg border bg-popover p-1 shadow-lg">
-              {AIS.map((a) => (
+              {availableAis.map((a) => (
                 <Button variant="ghost" key={a.id} onClick={() => open(a.id)} className="flex w-full justify-start gap-2 rounded px-3 py-2 text-left text-sm">
-                  <span className={`h-2.5 w-2.5 rounded-full ${a.dot}`} />{a.name}
+                  <span className={`h-2.5 w-2.5 rounded-full ${a.dot}`} />{displayAi(a.id).name}
                 </Button>
               ))}
             </div>
           )}
         </div>
         <div className="ml-auto mb-1 flex shrink-0 items-center gap-1 pl-2 pr-1">
-          <Link to="/updates" title="Updates" className="rounded-full px-2 py-1 text-xs text-muted-foreground hover:bg-background/60 hover:text-foreground">Updates</Link>
-          <Link to="/apps" aria-label="My published apps" title="My apps" className="rounded-full p-2 text-muted-foreground hover:bg-background/60 hover:text-foreground"><LayoutGrid size={16} /></Link>
-          <ThemeToggle />
-          <AuthSlot />
+          <Link to="/updates" search={{ v: features.version }} title="Updates" className="rounded-full px-2 py-1 text-xs text-muted-foreground hover:bg-background/60 hover:text-foreground">Updates</Link>
+          {features.myApps && <Link to="/apps" aria-label="My published apps" title="My apps" className="rounded-full p-2 text-muted-foreground hover:bg-background/60 hover:text-foreground"><LayoutGrid size={16} /></Link>}
+          {features.theme && <ThemeToggle theme={theme} toggle={toggle} />}
+          {features.accounts && <AuthSlot />}
         </div>
       </div>
+      {!features.latest && <div className="flex shrink-0 flex-wrap items-center gap-2 border-b bg-muted px-4 py-2 text-xs">
+        <span className="font-semibold">AI Mix v{features.version}</span>
+        <span className="text-muted-foreground">{features.internet ? "Internet access" : "No web search"}</span>
+        <Button asChild variant="outline" size="sm" className="ml-auto h-7 text-xs"><Link to="/" search={{ v: LATEST_VERSION }}>Return to latest</Link></Button>
+      </div>}
       <div className="flex min-h-0 min-w-0 flex-1">
       {vertical && <aside aria-label="Vertical tabs" className="flex w-36 shrink-0 flex-col border-r bg-chrome sm:w-52">{tabList}</aside>}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      {tab ? <ChatPane key={tab.key} tab={tab} onChange={(m) => update(tab.key, m)} onCommand={runCommand} /> : (
+      {tab ? <ChatPane features={features} key={tab.key} tab={tab} onChange={(m) => update(tab.key, m)} onCommand={runCommand} /> : (
         <div className="flex flex-1 flex-col items-center justify-center gap-4">
           <p className="text-muted-foreground">No tabs open. Pick an AI:</p>
-          <div className="flex flex-wrap justify-center gap-2">{AIS.map((a) => (
+          <div className="flex flex-wrap justify-center gap-2">{availableAis.map((a) => (
             <button key={a.id} onClick={() => open(a.id)} className="flex items-center gap-2 rounded-full border px-4 py-2 text-sm hover:bg-accent">
-              <span className={`h-2.5 w-2.5 rounded-full ${a.dot}`} />{a.name}</button>))}</div>
+              <span className={`h-2.5 w-2.5 rounded-full ${a.dot}`} />{displayAi(a.id).name}</button>))}</div>
         </div>
       )}
       </div>
@@ -317,9 +365,10 @@ function Index() {
   );
 }
 
-function ChatPane({ tab, onChange, onCommand }: { tab: Tab; onChange: (m: Msg[]) => void; onCommand: (c: AppCommand) => string }) {
+function ChatPane({ tab, onChange, onCommand, features }: { features: VersionFeatures; tab: Tab; onChange: (m: Msg[]) => void; onCommand: (c: AppCommand) => string }) {
   const [fullDoc, setFullDoc] = useState<string | null>(null);
-  const ai = findAi(tab.ai);
+  const persona = findAi(tab.ai);
+  const ai = tab.ai === "base1" && !features.publishing ? { ...persona, name: "Base1" } : persona;
   const chat = useServerFn(sendChat);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
@@ -328,7 +377,7 @@ function ChatPane({ tab, onChange, onCommand }: { tab: Tab; onChange: (m: Msg[])
   const [files, setFiles] = useState<Attach[]>([]);
   const [readingFiles, setReadingFiles] = useState(false);
   const [publishOpen, setPublishOpen] = useState(false);
-  const generatedPreview = latestPreview(tab.messages);
+  const generatedPreview = features.previews ? latestPreview(tab.messages) : null;
   const fileInput = useRef<HTMLInputElement>(null);
   const addFiles = async (list: FileList | null) => {
     if (!list) return;
@@ -339,6 +388,7 @@ function ChatPane({ tab, onChange, onCommand }: { tab: Tab; onChange: (m: Msg[])
     for (const f of Array.from(list)) {
       try {
       if (/\.zip$/i.test(f.name)) {
+        if (!features.zip) { setErr("ZIP attachments arrived in v1.10."); continue; }
         if (f.size > MAX_ZIP_BYTES) { setErr(`${f.name} is too big (ZIP max 20 MB).`); continue; }
         const result = await readZipAttachment(new Uint8Array(await f.arrayBuffer()));
         next.push({ name: f.name, kind: "text", data: result.text, notice: result.notice });
@@ -365,12 +415,14 @@ function ChatPane({ tab, onChange, onCommand }: { tab: Tab; onChange: (m: Msg[])
     let draft = "";
     let finished = false;
     try {
-      const stream = await chat({ data: { ai: tab.ai, messages: wire } });
+      const stream = await chat({ data: { ai: tab.ai, version: features.version, messages: wire } });
       await consumeChatStream(stream, (event) => {
-        if (event.type === "delta") { draft += event.text; setPartial(extractActions(draft).text); }
+        if (event.type === "delta") { draft += event.text; if (features.liveReplies) setPartial(extractActions(draft).text); }
         else if (event.type === "done") {
           finished = true;
-          const { text, actions } = extractActions(event.reply);
+          const parsed = extractActions(event.reply);
+          const text = parsed.text;
+          const actions = parsed.actions.filter((action) => commandAvailable(action, features));
           const next: Msg[] = [...msgs, { role: "assistant", content: text || "Done.", sources: event.sources }];
           setPartial("");
           if (actions.some((a) => a.type === "clear")) onChange([]); else onChange(next);
@@ -390,10 +442,10 @@ function ChatPane({ tab, onChange, onCommand }: { tab: Tab; onChange: (m: Msg[])
   const send = async () => {
     const text = input.trim();
     if ((!text && !files.length) || busy || readingFiles) return;
-    if (!files.length && isPublishRequest(text) && generatedPreview) {
+    if (features.publishing && !files.length && isPublishRequest(text) && generatedPreview) {
       setPublishOpen(true); setInput(""); setErr(null); return;
     }
-    const cmd = files.length ? null : parseAppCommand(text);
+    const cmd = !features.commands || files.length ? null : parseAppCommand(text);
     if (cmd) {
       setInput(""); setErr(null);
       const said: Msg = { role: "user", content: text };
@@ -418,7 +470,7 @@ function ChatPane({ tab, onChange, onCommand }: { tab: Tab; onChange: (m: Msg[])
 
   /** Drop the newest answer and re-ask the same question. */
   const regenerate = async () => {
-    if (busy) return;
+    if (busy || !features.regenerate) return;
     const again = withoutLastAnswer(tab.messages);
     if (again) await run(again);
   };
@@ -426,6 +478,7 @@ function ChatPane({ tab, onChange, onCommand }: { tab: Tab; onChange: (m: Msg[])
   // "/" jumps to the message box; Alt+R re-asks the newest answer.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (!features.shortcuts) return;
       const from = e.target as HTMLElement | null;
       const typing = !!from && (from.tagName === "INPUT" || from.tagName === "TEXTAREA" || from.isContentEditable);
       if (e.key === "/" && !typing) { e.preventDefault(); inputRef.current?.focus(); return; }
@@ -441,7 +494,7 @@ function ChatPane({ tab, onChange, onCommand }: { tab: Tab; onChange: (m: Msg[])
         <div className="flex justify-end p-2 text-white"><button type="button" onClick={() => setFullDoc(null)} className="flex items-center gap-1 rounded px-2 py-1 hover:bg-white/10"><Minimize2 size={14} /> Exit full screen</button></div>
         <iframe title="Full screen app" sandbox="allow-scripts" srcDoc={fullDoc} className="w-full flex-1 bg-white" />
       </div>}
-      {generatedPreview && <div className={`flex shrink-0 items-center justify-end border-b px-4 py-2 ${["chatgpt", "bubble", "base1", "lovable"].includes(tab.ai) ? "" : "hidden"}`}>
+      {features.publishing && generatedPreview && <div className={`flex shrink-0 items-center justify-end border-b px-4 py-2 ${["chatgpt", "bubble", "base1", "lovable"].includes(tab.ai) ? "" : "hidden"}`}>
         <PublishPreview key={generatedPreview} html={generatedPreview} open={publishOpen} onOpenChange={setPublishOpen} hideTrigger={!["chatgpt", "bubble", "base1", "lovable"].includes(tab.ai)} />
       </div>}
       <div className="flex-1 overflow-y-auto">
@@ -456,8 +509,8 @@ function ChatPane({ tab, onChange, onCommand }: { tab: Tab; onChange: (m: Msg[])
               {m.files?.length ? (
                 <div className="mb-1 flex flex-wrap gap-1 text-xs opacity-80">{m.files.map((n) => <span key={n} className="flex items-center gap-1"><Paperclip size={12} />{n}</span>)}</div>
               ) : null}
-              {m.role === "assistant" ? <RichText text={m.content} /> : m.content}
-              {m.sources && m.sources.length > 0 && (
+              {m.role === "assistant" ? <RichText features={features} text={m.content} /> : m.content}
+              {features.sources && m.sources && m.sources.length > 0 && (
                 <div className="mt-3 border-t border-border pt-2">
                   <div className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Sources</div>
                   <ol className="flex flex-col gap-1 text-sm">
@@ -474,7 +527,7 @@ function ChatPane({ tab, onChange, onCommand }: { tab: Tab; onChange: (m: Msg[])
               )}
             </div>
           ))}
-          {!busy && withoutLastAnswer(tab.messages) && (
+          {features.regenerate && !busy && withoutLastAnswer(tab.messages) && (
             <div className="self-start">
               <button type="button" onClick={() => void regenerate()} title="Ask again (Alt+R)"
                 className="flex items-center gap-1.5 rounded-full border bg-card px-3 py-1.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground">
@@ -500,8 +553,8 @@ function ChatPane({ tab, onChange, onCommand }: { tab: Tab; onChange: (m: Msg[])
         </div>
       )}
       <form onSubmit={(e) => { e.preventDefault(); send(); }} className="mx-auto mb-6 flex w-full max-w-3xl gap-2 px-4">
-        <input ref={fileInput} type="file" multiple accept="image/*,.zip,application/zip,.txt,.md,.csv,.json,.html,.css,.js,.ts,.tsx,.py,.xml,.yaml,.yml,.log" className="hidden" onChange={(e) => { void addFiles(e.target.files); e.target.value = ""; }} />
-        <Button type="button" variant="outline" size="icon" disabled={readingFiles} aria-label={readingFiles ? "Reading files" : "Attach file"} title={readingFiles ? "Reading files…" : "Attach file"} onClick={() => fileInput.current?.click()} className="h-12 w-12 shrink-0 rounded-full bg-card"><Paperclip size={18} /></Button>
+        <input ref={fileInput} type="file" multiple accept={`image/*,${features.zip ? ".zip,application/zip," : ""}.txt,.md,.csv,.json,.html,.css,.js,.ts,.tsx,.py,.xml,.yaml,.yml,.log`} className="hidden" onChange={(e) => { void addFiles(e.target.files); e.target.value = ""; }} />
+        {features.attachments && <Button type="button" variant="outline" size="icon" disabled={readingFiles} aria-label={readingFiles ? "Reading files" : "Attach file"} title={readingFiles ? "Reading files…" : "Attach file"} onClick={() => fileInput.current?.click()} className="h-12 w-12 shrink-0 rounded-full bg-card"><Paperclip size={18} /></Button>}
         <input ref={inputRef} title="Press / to jump here" value={input} onChange={(e) => setInput(e.target.value)} placeholder={`Message ${ai.name}…`}
           className="min-w-0 flex-1 rounded-full border bg-card px-5 py-3 outline-none focus:ring-2 focus:ring-ring" />
         <button disabled={busy || readingFiles || (!input.trim() && !files.length)} aria-label="Send" className="rounded-full bg-primary p-3 text-primary-foreground disabled:opacity-40"><Send size={18} /></button>

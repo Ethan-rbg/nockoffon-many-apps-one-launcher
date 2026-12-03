@@ -46,3 +46,4 @@ use the editor.
   `onAuthStateChange` listener: one subscription keeps every reader in sync and
   avoids duplicate work on each mount.
 - App control: short commands use the pure parser in src/lib/app-commands.ts instantly; any other wording goes to the AI, which emits validated [[action:{...}]] markers that the client strips and runs (allow-listed only, so a reply can never trigger arbitrary behaviour).
+- Historical experiences use the cumulative browser-safe version policy in both the UI and chat server; keep historical chat saves separate from current account chats so switching versions cannot overwrite them. Preserve modern safety fixes and streaming transport in every recreation.
