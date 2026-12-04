@@ -1,4 +1,4 @@
-import { Copy, MoreHorizontal, PanelLeft, PanelsTopLeft, Plus, X } from "lucide-react";
+import { Archive, Copy, MoreHorizontal, PanelLeft, PanelsTopLeft, Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -18,6 +18,7 @@ type Props = {
   onCloseRight: () => void;
   onToggleLayout: () => void;
   menus?: boolean;
+  onArchive?: () => void;
 };
 
 /** The same commands are available from right-click and the left-click menu. */
@@ -28,6 +29,7 @@ export function AiTab(props: Props) {
     return <>
       <Item className="gap-2" onSelect={props.onNew}><Plus size={14} /> New tab to the right</Item>
       <Item className="gap-2" onSelect={props.onDuplicate}><Copy size={14} /> Duplicate</Item>
+      {props.onArchive && <Item className="gap-2" onSelect={props.onArchive}><Archive size={14} /> Archive chat</Item>}
       <Separator />
       <Item className="gap-2" onSelect={props.onToggleLayout}>
         {props.vertical ? <PanelsTopLeft size={14} /> : <PanelLeft size={14} />}

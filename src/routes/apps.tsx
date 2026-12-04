@@ -2,7 +2,7 @@ import { useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Copy, ExternalLink, GlobeOff, Loader2, Moon, Sun } from "lucide-react";
+import { Archive, Copy, ExternalLink, GlobeOff, Loader2, Moon, Sun } from "lucide-react";
 import { toast } from "sonner";
 
 import { AccountMenu } from "@/components/account-menu";
@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { useAuthState } from "@/lib/auth-session";
 import { useTheme } from "@/lib/theme";
 import { deleteMyPreview, listMyPreviews } from "@/lib/previews.functions";
+import { archiveProject, listArchives } from "@/lib/archives.functions";
 
 export const Route = createFileRoute("/apps")({
   head: () => ({
@@ -34,12 +35,15 @@ function AppsPage() {
   const { theme, toggle } = useTheme();
   const queryClient = useQueryClient();
   const remove = useServerFn(deleteMyPreview);
+  const archive = useServerFn(archiveProject);
+  const loadArchives = useServerFn(listArchives);
+  const { data: archives = [] } = useQuery({ queryKey: ["archives", user?.id], queryFn: () => loadArchives(), enabled: !!user });
   const { data, isPending, isError } = useQuery({
     queryKey: ["my-published-apps"],
     queryFn: () => listMyPreviews(),
     enabled: !!user,
   });
-  const rows = data?.rows ?? [];
+  const rows = (data?.rows ?? []).filter((row) => !archives.some((item) => item.project_id === row.id));
 
   const drop = async (id: string, title: string) => {
     const result = await remove({ data: { id } });
@@ -56,6 +60,7 @@ function AppsPage() {
         <Link to="/" className="shrink-0 font-display text-lg font-bold tracking-tight">AI<span className="text-primary">mix</span></Link>
         <h1 className="min-w-0 truncate text-sm text-muted-foreground">My apps</h1>
         <div className="ml-auto flex shrink-0 items-center gap-1">
+          <Button asChild variant="ghost" size="icon"><Link to="/archive" aria-label="Chat and project archive" title="Archive"><Archive size={16} /></Link></Button>
           <button type="button" onClick={toggle} aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
             title={theme === "dark" ? "Light mode" : "Dark mode"} className="rounded-full p-2 text-muted-foreground hover:bg-background/60 hover:text-foreground">
             {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
@@ -101,6 +106,7 @@ function AppsPage() {
                     catch { toast.error("Couldn't copy the link."); }
                   }}><Copy size={14} /> Copy link</Button>
                   <UnpublishButton onUnpublish={() => drop(row.id, row.title)} />
+                  <Button size="sm" variant="ghost" title="Move to archive; public link stays available" onClick={() => { void archive({ data: { id: row.id } }).then(() => { void queryClient.invalidateQueries({ queryKey: ["archives"] }); toast.success("Project archived; its public link stays available"); }).catch(() => toast.error("Couldn't archive this project.")); }}><Archive size={14} /> Archive</Button>
                 </div>
               </li>
             ))}

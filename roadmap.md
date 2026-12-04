@@ -1,5 +1,9 @@
 # Roadmap
 
+- [ ] Add private chat archives with restore and project archive/unarchive controls
+- [ ] Keep recoverable chat backups and retry interrupted replies without losing conversation
+- [ ] Verify archives and recovery, then request publishing the saved changes
+
 - [x] Make choosing an update open its app immediately; verified repeated selection, reloads and remembered versions on mobile and desktop with no errors
 - [x] Download generated app code as a runnable HTML file; verified downloaded counter runs with no errors
 

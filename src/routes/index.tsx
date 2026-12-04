@@ -2,7 +2,8 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import React, { useState, useRef, useEffect } from "react";
 const findAi = (id: string) => AIS.find((a) => a.id === id) ?? AIS[0];
 import { useServerFn } from "@tanstack/react-start";
-import { Plus, X, Send, Paperclip, FileText, Copy, Check, Maximize2, Minimize2, RefreshCw, Moon, Sun, LayoutGrid } from "lucide-react";
+import { Archive, Plus, X, Send, Paperclip, FileText, Copy, Check, Maximize2, Minimize2, RefreshCw, Moon, Sun, LayoutGrid } from "lucide-react";
+import { toast } from "sonner";
 import { sendChat } from "@/lib/chat.functions";
 import { GoogleSignInButton } from "@/components/google-sign-in-button";
 import { AccountMenu } from "@/components/account-menu";
@@ -23,6 +24,9 @@ import { versionFeatures, isAppVersion, LATEST_VERSION, commandAvailable, type V
 import { useAppVersion } from "@/lib/use-app-version";
 import { EarlyVersion } from "@/components/early-version";
 import { DownloadCode } from "@/components/download-code";
+import { archiveChat, getArchive } from "@/lib/archives.functions";
+import { conversationSchema } from "@/lib/archive-schema";
+import { readChatBackup, saveChatBackup } from "@/lib/chat-backup";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -35,7 +39,10 @@ export const Route = createFileRoute("/")({
       { name: "twitter:card", content: "summary" },
     ],
   }),
-  validateSearch: (search: Record<string, unknown>): { v?: string } => isAppVersion(search["v"]) ? { v: search["v"] } : {},
+  validateSearch: (search: Record<string, unknown>): { v?: string; restore?: string } => ({
+    ...(isAppVersion(search["v"]) ? { v: search["v"] } : {}),
+    ...(typeof search["restore"] === "string" && /^[0-9a-f-]{36}$/i.test(search["restore"]) ? { restore: search["restore"] } : {}),
+  }),
   component: Index,
 });
 
@@ -50,7 +57,7 @@ const AIS = [
 ] as const;
 type AiId = (typeof AIS)[number]["id"];
 type Source = { title: string; url: string };
-type Msg = { role: "user" | "assistant"; content: string; sources?: Source[]; images?: string[]; files?: string[] };
+type Msg = { role: "user" | "assistant"; content: string; sources?: Source[]; images?: string[]; files?: string[]; interrupted?: boolean };
 type Attach = { name: string; kind: "image" | "text"; data: string; notice?: string };
 const readAs = (f: File, how: "url" | "text") => new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = rej; how === "url" ? r.readAsDataURL(f) : r.readAsText(f); });
 const host = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return u; } };
@@ -182,17 +189,33 @@ function Workspace({ features }: { features: VersionFeatures }) {
   const navigate = useNavigate();
   const tab = tabs.find((t) => t.key === active);
   const loadedFor = useRef<string | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  const saveArchive = useServerFn(archiveChat);
+  const fetchArchive = useServerFn(getArchive);
+  const { restore } = Route.useSearch();
+  const restored = useRef<string | null>(null);
 
   const availableAis = AIS.filter((a) => features.ais.includes(a.id));
   const displayAi = (id: string) => {
     const ai = findAi(id);
     return id === "base1" && !features.publishing ? { ...ai, name: "Base1" } : ai;
   };
-  useEffect(() => { workspaces.set(workspaceKey, { tabs, active }); }, [workspaceKey, tabs, active]);
+  useEffect(() => {
+    if (!loaded) return;
+    workspaces.set(workspaceKey, { tabs, active });
+    if (features.latest) saveChatBackup(workspaceKey, tabs, active);
+  }, [workspaceKey, tabs, active, loaded]);
 
   // Historical saves are device-local and isolated from current account chats.
   useEffect(() => {
-    if (!user || !features.accounts) { loadedFor.current = null; return; }
+    const backup = features.latest ? readChatBackup(workspaceKey) : null;
+    const apply = (saved: { tabs: Tab[]; active: number }) => {
+      setTabs(saved.tabs);
+      setActive(saved.tabs.some((t) => t.key === saved.active) ? saved.active : saved.tabs[0]?.key ?? -1);
+      nextKey.current = Math.max(0, ...saved.tabs.map((t) => t.key)) + 1;
+    };
+    if (backup) apply(backup);
+    if (!user || !features.accounts) { loadedFor.current = null; setLoaded(true); return; }
     if (!features.latest) {
       try {
         const raw = localStorage.getItem(`ai-mix-history:${workspaceKey}`);
@@ -205,6 +228,7 @@ function Workspace({ features }: { features: VersionFeatures }) {
         }
       } catch { /* Optional isolated storage. */ }
       loadedFor.current = user.id;
+      setLoaded(true);
       return;
     }
     let cancelled = false;
@@ -212,19 +236,44 @@ function Workspace({ features }: { features: VersionFeatures }) {
       if (cancelled) return;
       if (error) console.error("Couldn't load saved chats", error);
       const saved = (data?.tabs ?? []) as unknown as Tab[];
-      if (Array.isArray(saved) && saved.length) {
+      if (Array.isArray(saved) && saved.length && (!backup || new Date(data?.updated_at ?? 0).getTime() > backup.updatedAt)) {
         setTabs(saved);
         setActive(saved.some((t) => t.key === data?.active) ? data?.active ?? 0 : saved[0]?.key ?? 0);
         nextKey.current = Math.max(...saved.map((t) => t.key)) + 1;
       }
       loadedFor.current = user.id;
+      setLoaded(true);
     });
     return () => { cancelled = true; };
   }, [user]);
 
+  useEffect(() => {
+    if (!restore || !loaded || !user || !features.latest || restored.current === restore) return;
+    restored.current = restore;
+    void fetchArchive({ data: { id: restore } }).then((row) => {
+      if (row.kind !== "chat") throw new Error("Not a chat archive");
+      const saved = conversationSchema.parse(row.payload);
+      const key = nextKey.current++;
+      setTabs((current) => [...current, { key, ai: saved.ai, messages: saved.messages }]);
+      setActive(key);
+      toast.success("Chat restored");
+      void navigate({ to: "/", search: { v: LATEST_VERSION }, replace: true });
+    }).catch(() => toast.error("Couldn't restore this chat. Your archive is still saved."));
+  }, [restore, loaded, user]);
+
+  const archiveTab = async (source: Tab) => {
+    if (!user) { toast.error("Sign in to archive your chats."); return; }
+    try {
+      await saveArchive({ data: { ai: source.ai, messages: source.messages, title: (source.messages.find((m) => m.role === "user")?.content || `${displayAi(source.ai).name} chat`).slice(0, 120) } });
+      setTabs((current) => current.filter((t) => t.key !== source.key));
+      if (active === source.key) setActive(tabs.find((t) => t.key !== source.key)?.key ?? -1);
+      toast.success("Chat archived");
+    } catch { toast.error("Couldn't archive this chat. Nothing was removed."); }
+  };
+
   // Save tabs (debounced) while signed in.
   useEffect(() => {
-    if (!user || !features.accounts || loadedFor.current !== user.id) return;
+    if (!loaded || !user || !features.accounts || loadedFor.current !== user.id) return;
     if (!features.latest) {
       try { localStorage.setItem(`ai-mix-history:${workspaceKey}`, JSON.stringify({ tabs, active })); } catch { /* Storage is optional. */ }
       return;
@@ -234,7 +283,7 @@ function Workspace({ features }: { features: VersionFeatures }) {
         .then(({ error }) => { if (error) console.error("Couldn't save chats", error); });
     }, 800);
     return () => clearTimeout(id);
-  }, [tabs, active, user]);
+  }, [tabs, active, user, loaded]);
 
   // Browser-style keys: Alt+N new tab, Alt+W close tab, Alt+1-9 jump to a tab.
   useEffect(() => {
@@ -316,6 +365,7 @@ function Workspace({ features }: { features: VersionFeatures }) {
     {tabs.map((t, index) => {
       const ai = displayAi(t.ai);
       return <AiTab menus={features.tabMenus} key={t.key} name={ai.name} dot={ai.dot} active={t.key === active} vertical={vertical}
+        {...(features.latest ? { onArchive: () => { void archiveTab(t); } } : {})}
         canCloseOthers={tabs.length > 1} canCloseRight={index < tabs.length - 1}
         onSelect={() => setActive(t.key)} onClose={() => close(t.key)} onToggleLayout={toggleLayout}
         onNew={() => { setInsertAfter(t.key); setPicker(true); }} onDuplicate={() => duplicate(t)}
@@ -343,6 +393,7 @@ function Workspace({ features }: { features: VersionFeatures }) {
         <div className="ml-auto mb-1 flex shrink-0 items-center gap-1 pl-2 pr-1">
           <Link to="/updates" search={{ v: features.version }} title="Updates" className="rounded-full px-2 py-1 text-xs text-muted-foreground hover:bg-background/60 hover:text-foreground">Updates</Link>
           {features.myApps && <Link to="/apps" aria-label="My published apps" title="My apps" className="rounded-full p-2 text-muted-foreground hover:bg-background/60 hover:text-foreground"><LayoutGrid size={16} /></Link>}
+          {features.latest && <Button asChild variant="ghost" size="icon" className="h-8 w-8"><Link to="/archive" aria-label="Chat and project archive" title="Archive"><Archive size={16} /></Link></Button>}
           {features.theme && <ThemeToggle theme={theme} toggle={toggle} />}
           {features.accounts && <AuthSlot />}
         </div>
@@ -436,9 +487,10 @@ function ChatPane({ tab, onChange, onCommand, features }: { features: VersionFea
           }
         } else setErr(event.message);
       });
+      if (!finished) setErr("The reply stopped. Your conversation is saved—try again.");
     } catch { setErr("Couldn't finish the reply. Try again."); }
     finally {
-      if (!finished && draft) onChange([...msgs, { role: "assistant", content: extractActions(draft).text }]);
+      if (!finished && draft) onChange([...msgs, { role: "assistant", content: extractActions(draft).text, interrupted: true }]);
       setPartial(""); setBusy(false);
     }
   };
@@ -514,7 +566,7 @@ function ChatPane({ tab, onChange, onCommand, features }: { features: VersionFea
               {m.files?.length ? (
                 <div className="mb-1 flex flex-wrap gap-1 text-xs opacity-80">{m.files.map((n) => <span key={n} className="flex items-center gap-1"><Paperclip size={12} />{n}</span>)}</div>
               ) : null}
-              {m.role === "assistant" ? <RichText features={features} text={m.content} /> : m.content}
+              {m.interrupted ? <><span className="mb-1 block text-xs text-muted-foreground">Incomplete reply</span>{m.content}</> : m.role === "assistant" ? <RichText features={features} text={m.content} /> : m.content}
               {features.sources && m.sources && m.sources.length > 0 && (
                 <div className="mt-3 border-t border-border pt-2">
                   <div className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Sources</div>
@@ -543,6 +595,7 @@ function ChatPane({ tab, onChange, onCommand, features }: { features: VersionFea
           {busy && partial && <div aria-live="off" className="max-w-[85%] min-w-0 self-start whitespace-pre-wrap break-words rounded-2xl bg-muted px-4 py-2.5">{partial}</div>}
           {busy && <div role="status" className="self-start rounded-2xl bg-muted px-4 py-2.5 text-muted-foreground">{partial ? `${ai.name} is writing…` : `${ai.name} is thinking…`}</div>}
           {err && <div className="self-start text-sm text-destructive">{err}</div>}
+          {features.latest && !busy && (err || tab.messages.at(-1)?.role === "user" || tab.messages.at(-1)?.interrupted) && withoutLastAnswer(tab.messages) && <Button variant="outline" size="sm" className="self-start" onClick={() => { const again = withoutLastAnswer(tab.messages); if (again) void run(again); }}><RefreshCw size={14} /> Retry reply</Button>}
           <div ref={end} />
         </div>
       </div>

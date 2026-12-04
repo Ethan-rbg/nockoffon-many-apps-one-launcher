@@ -49,3 +49,5 @@ use the editor.
 - Historical experiences use the cumulative browser-safe version policy in both the UI and chat server; keep historical chat saves separate from current account chats so switching versions cannot overwrite them. Preserve modern safety fixes and streaming transport in every recreation.
 - Render historical failure screens as explicit UI, never by throwing an error or restoring a defect, so visitors can always leave the recreation.
 - Export generated app code from the shared completed preview HTML through the browser download helper, so downloads match previews and never include account chats or app secrets.
+- Keep archives owner-scoped in Cloud; project archiving preserves public links and chat restores create a new tab without deleting the snapshot.
+- Keep latest chat backups scoped by account and version, compare save times before restoring Cloud data, and mark interrupted replies non-previewable until retry completes.

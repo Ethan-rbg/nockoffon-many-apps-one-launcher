@@ -14,22 +14,54 @@ export type Database = {
   }
   public: {
     Tables: {
+      archives: {
+        Row: {
+          created_at: string
+          id: string
+          kind: string
+          payload: NonNullable<Json>
+          project_id: string | null
+          title: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          kind: string
+          payload: NonNullable<Json>
+          project_id?: string | null
+          title: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          kind?: string
+          payload?: NonNullable<Json>
+          project_id?: string | null
+          title?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       chat_state: {
         Row: {
           active: number
-          tabs: Json
+          tabs: NonNullable<Json>
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           active?: number
-          tabs?: Json
+          tabs?: NonNullable<Json>
           updated_at?: string
           user_id: string
         }
         Update: {
           active?: number
-          tabs?: Json
+          tabs?: NonNullable<Json>
           updated_at?: string
           user_id?: string
         }
@@ -43,6 +75,7 @@ export type Database = {
           title: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           html: string

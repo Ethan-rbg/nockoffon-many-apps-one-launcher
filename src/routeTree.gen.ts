@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AppsRouteImport } from './routes/apps'
+import { Route as ArchiveRouteImport } from './routes/archive'
 import { Route as UpdatesRouteImport } from './routes/updates'
 import { Route as PPreviewIdRouteImport } from './routes/p.$previewId'
 
@@ -22,6 +23,11 @@ const IndexRoute = IndexRouteImport.update({
 const AppsRoute = AppsRouteImport.update({
   id: '/apps',
   path: '/apps',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ArchiveRoute = ArchiveRouteImport.update({
+  id: '/archive',
+  path: '/archive',
   getParentRoute: () => rootRouteImport,
 } as any)
 const UpdatesRoute = UpdatesRouteImport.update({
@@ -38,12 +44,14 @@ const PPreviewIdRoute = PPreviewIdRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/apps': typeof AppsRoute
+  '/archive': typeof ArchiveRoute
   '/updates': typeof UpdatesRoute
   '/p/$previewId': typeof PPreviewIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/apps': typeof AppsRoute
+  '/archive': typeof ArchiveRoute
   '/updates': typeof UpdatesRoute
   '/p/$previewId': typeof PPreviewIdRoute
 }
@@ -51,20 +59,22 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/apps': typeof AppsRoute
+  '/archive': typeof ArchiveRoute
   '/updates': typeof UpdatesRoute
   '/p/$previewId': typeof PPreviewIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/apps' | '/updates' | '/p/$previewId'
+  fullPaths: '/' | '/apps' | '/archive' | '/updates' | '/p/$previewId'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/apps' | '/updates' | '/p/$previewId'
-  id: '__root__' | '/' | '/apps' | '/updates' | '/p/$previewId'
+  to: '/' | '/apps' | '/archive' | '/updates' | '/p/$previewId'
+  id: '__root__' | '/' | '/apps' | '/archive' | '/updates' | '/p/$previewId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AppsRoute: typeof AppsRoute
+  ArchiveRoute: typeof ArchiveRoute
   UpdatesRoute: typeof UpdatesRoute
   PPreviewIdRoute: typeof PPreviewIdRoute
 }
@@ -83,6 +93,13 @@ declare module '@tanstack/react-router' {
       path: '/apps'
       fullPath: '/apps'
       preLoaderRoute: typeof AppsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/archive': {
+      id: '/archive'
+      path: '/archive'
+      fullPath: '/archive'
+      preLoaderRoute: typeof ArchiveRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/updates': {
@@ -105,6 +122,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AppsRoute: AppsRoute,
+  ArchiveRoute: ArchiveRoute,
   UpdatesRoute: UpdatesRoute,
   PPreviewIdRoute: PPreviewIdRoute,
 }
