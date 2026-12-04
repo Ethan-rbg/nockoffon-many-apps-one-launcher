@@ -25,7 +25,8 @@ import { useAppVersion } from "@/lib/use-app-version";
 import { EarlyVersion } from "@/components/early-version";
 import { DownloadCode } from "@/components/download-code";
 import { archiveChat, getArchive } from "@/lib/archives.functions";
-import { conversationSchema } from "@/lib/archive-schema";
+import { conversationSchema, type messageSchema } from "@/lib/archive-schema";
+import type { z } from "zod";
 import { readChatBackup, saveChatBackup } from "@/lib/chat-backup";
 
 export const Route = createFileRoute("/")({
@@ -56,8 +57,7 @@ const AIS = [
   { id: "bubble", name: "Bubble AI", dot: "bg-ai-bubble", hello: "Hi, I'm Bubble AI. Let's design your no-code app together." },
 ] as const;
 type AiId = (typeof AIS)[number]["id"];
-type Source = { title: string; url: string };
-type Msg = { role: "user" | "assistant"; content: string; sources?: Source[]; images?: string[]; files?: string[]; interrupted?: boolean };
+type Msg = z.infer<typeof messageSchema>;
 type Attach = { name: string; kind: "image" | "text"; data: string; notice?: string };
 const readAs = (f: File, how: "url" | "text") => new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = rej; how === "url" ? r.readAsDataURL(f) : r.readAsText(f); });
 const host = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return u; } };
@@ -232,7 +232,7 @@ function Workspace({ features }: { features: VersionFeatures }) {
       return;
     }
     let cancelled = false;
-    void supabase.from("chat_state").select("tabs, active").eq("user_id", user.id).maybeSingle().then(({ data, error }) => {
+    void supabase.from("chat_state").select("tabs, active, updated_at").eq("user_id", user.id).maybeSingle().then(({ data, error }) => {
       if (cancelled) return;
       if (error) console.error("Couldn't load saved chats", error);
       const saved = (data?.tabs ?? []) as unknown as Tab[];
@@ -245,7 +245,7 @@ function Workspace({ features }: { features: VersionFeatures }) {
       setLoaded(true);
     });
     return () => { cancelled = true; };
-  }, [user]);
+  }, [user?.id]);
 
   useEffect(() => {
     if (!restore || !loaded || !user || !features.latest || restored.current === restore) return;
@@ -279,7 +279,7 @@ function Workspace({ features }: { features: VersionFeatures }) {
       return;
     }
     const id = setTimeout(() => {
-      void supabase.from("chat_state").upsert({ user_id: user.id, tabs: tabs as unknown as Json, active, updated_at: new Date().toISOString() })
+      void supabase.from("chat_state").upsert({ user_id: user.id, tabs: tabs as unknown as NonNullable<Json>, active, updated_at: new Date().toISOString() })
         .then(({ error }) => { if (error) console.error("Couldn't save chats", error); });
     }, 800);
     return () => clearTimeout(id);
@@ -372,6 +372,8 @@ function Workspace({ features }: { features: VersionFeatures }) {
         onCloseOthers={() => closeMany(t.key, "others")} onCloseRight={() => closeMany(t.key, "right")} />;
     })}
   </div>;
+
+  if (!loaded) return <div role="status" className="grid h-dvh place-content-center bg-background text-muted-foreground">Restoring your chats…</div>;
 
   return (
     <div className="flex h-screen w-full flex-col overflow-hidden bg-background font-sans text-foreground">
@@ -469,6 +471,7 @@ function ChatPane({ tab, onChange, onCommand, features }: { features: VersionFea
     const wire = msgs.map((m) => ({ role: m.role, content: m.content + ((m as Msg & { docs?: string }).docs ?? ""), images: m.images ?? [] }));
     let draft = "";
     let finished = false;
+    let failed = false;
     try {
       const stream = await chat({ data: { ai: tab.ai, version: features.version, messages: wire } });
       await consumeChatStream(stream, (event) => {
@@ -485,9 +488,9 @@ function ChatPane({ tab, onChange, onCommand, features }: { features: VersionFea
             if (a.type === "fullscreen") { const doc = latestPreview(next); if (doc) setFullDoc(doc); }
             else if (a.type !== "clear" && a.type !== "regenerate" && a.type !== "help") onCommand(a);
           }
-        } else setErr(event.message);
+        } else { failed = true; setErr(event.message); }
       });
-      if (!finished) setErr("The reply stopped. Your conversation is saved—try again.");
+      if (!finished && !failed) setErr("The reply stopped. Your conversation is saved—try again.");
     } catch { setErr("Couldn't finish the reply. Try again."); }
     finally {
       if (!finished && draft) onChange([...msgs, { role: "assistant", content: extractActions(draft).text, interrupted: true }]);

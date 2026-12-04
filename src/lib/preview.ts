@@ -23,7 +23,7 @@ export function previewFromAnswer(text: string): string | null {
   return buildPreview(blocks);
 }
 
-export function latestPreview(messages: { role: string; content: string; interrupted?: boolean }[]): string | null {
+export function latestPreview(messages: { role: string; content: string; interrupted?: boolean | undefined }[]): string | null {
   for (const message of [...messages].reverse()) {
     if (message.role !== "assistant" || message.interrupted) continue;
     const html = previewFromAnswer(message.content);
