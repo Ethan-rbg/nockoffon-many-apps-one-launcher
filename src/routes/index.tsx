@@ -22,6 +22,7 @@ import { consumeChatStream } from "@/lib/chat-stream";
 import { versionFeatures, isAppVersion, LATEST_VERSION, commandAvailable, type VersionFeatures } from "@/lib/app-version";
 import { useAppVersion } from "@/lib/use-app-version";
 import { EarlyVersion } from "@/components/early-version";
+import { DownloadCode } from "@/components/download-code";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -75,6 +76,7 @@ function CodeBlock({ lang, code, preview, features }: { lang: string; code: stri
           </span>
         )}
         {web && features.publishing && <PublishPreview html={doc} />}
+        {web && features.latest && <DownloadCode html={doc} />}
         {web && show && <button type="button" onClick={() => setFull(true)} className="flex items-center gap-1 hover:opacity-100"><Maximize2 size={12} /> Full screen</button>}
         <button type="button" onClick={() => { navigator.clipboard.writeText(code); setCopied(true); setTimeout(() => setCopied(false), 1500); }} className="flex items-center gap-1 hover:opacity-100">
           {copied ? <><Check size={12} /> Copied</> : <><Copy size={12} /> Copy</>}
@@ -496,7 +498,8 @@ function ChatPane({ tab, onChange, onCommand, features }: { features: VersionFea
         <div className="flex justify-end p-2 text-white"><button type="button" onClick={() => setFullDoc(null)} className="flex items-center gap-1 rounded px-2 py-1 hover:bg-white/10"><Minimize2 size={14} /> Exit full screen</button></div>
         <iframe title="Full screen app" sandbox="allow-scripts" srcDoc={fullDoc} className="w-full flex-1 bg-white" />
       </div>}
-      {features.publishing && generatedPreview && <div className={`flex shrink-0 items-center justify-end border-b px-4 py-2 ${["chatgpt", "bubble", "base1", "lovable"].includes(tab.ai) ? "" : "hidden"}`}>
+      {features.publishing && generatedPreview && <div className={`flex shrink-0 flex-wrap items-center justify-end gap-2 border-b px-4 py-2 ${features.latest || ["chatgpt", "bubble", "base1", "lovable"].includes(tab.ai) ? "" : "hidden"}`}>
+        {features.latest && <DownloadCode html={generatedPreview} />}
         <PublishPreview key={generatedPreview} html={generatedPreview} open={publishOpen} onOpenChange={setPublishOpen} hideTrigger={!["chatgpt", "bubble", "base1", "lovable"].includes(tab.ai)} />
       </div>}
       <div className="flex-1 overflow-y-auto">

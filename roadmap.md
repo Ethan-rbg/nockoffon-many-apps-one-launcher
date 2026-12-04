@@ -1,5 +1,8 @@
 # Roadmap
 
+- [x] Make choosing an update open its app immediately; verified repeated selection, reloads and remembered versions on mobile and desktop with no errors
+- [x] Download generated app code as a runnable HTML file; verified downloaded counter runs with no errors
+
 - [x] Clickable source links and citations
 - [x] File attachments in chat
 - [x] Code generation: code blocks with copy button

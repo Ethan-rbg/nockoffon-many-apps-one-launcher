@@ -37,7 +37,7 @@ function Updates() {
   return <main className="min-h-screen bg-background text-foreground">
     <header className="flex h-12 items-center gap-4 border-b bg-chrome px-4"><Link to="/" search={{ v: u.version }} className="font-display font-bold">AI Mix</Link><span className="text-sm text-muted-foreground">Updates</span></header>
     <div role="tablist" aria-label="Updates" className="flex gap-1 overflow-x-auto border-b px-4 py-2 [scrollbar-width:thin]">
-      {UPDATES.map((x, i) => <Link key={x.version} to="/updates" search={{ v: x.version }} role="tab" aria-selected={i === pick}
+      {UPDATES.map((x, i) => <Link key={x.version} to="/" search={{ v: x.version }} role="tab" aria-selected={i === pick}
         className={`shrink-0 rounded-full px-3 py-1 text-sm ${i === pick ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:text-foreground"}`}>v{x.version}</Link>)}
     </div>
     <section className="mx-auto max-w-2xl px-4 py-10">
